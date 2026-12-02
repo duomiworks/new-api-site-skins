@@ -72,10 +72,10 @@ index b91e7b6..4758430 100644
  </html>
 diff --git a/web/src/components/authentication-error.tsx b/web/src/components/authentication-error.tsx
 new file mode 100644
-index 0000000..0cd7a6f
+index 0000000..fb77636
 --- /dev/null
 +++ b/web/src/components/authentication-error.tsx
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,66 @@
 +/*
 +Copyright (C) 2023-2026 QuantumNous
 +
@@ -99,7 +99,7 @@ index 0000000..0cd7a6f
 +import { useState } from 'react'
 +import { useTranslation } from 'react-i18next'
 +
-+import { SiteCopyright } from '@/components/site-copyright'
++import { PublicLayout } from '@/components/layout/components/public-layout'
 +import { Button } from '@/components/ui/button'
 +import { GeneralError } from '@/features/errors/general-error'
 +import { AuthenticationCheckError } from '@/lib/auth-route'
@@ -123,22 +123,23 @@ index 0000000..0cd7a6f
 +  }
 +
 +  return (
-+    <div className='flex min-h-svh flex-col'>
-+      <main className='flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center'>
-+        <div role='alert' className='max-w-md space-y-2'>
-+          <h1 className='text-lg font-semibold'>
-+            {t('auth.sessionCheck.title')}
-+          </h1>
-+          <p className='text-muted-foreground text-sm'>
-+            {t('auth.sessionCheck.description')}
-+          </p>
-+        </div>
-+        <Button onClick={retry} disabled={retrying} aria-busy={retrying}>
-+          {t(retrying ? 'Loading...' : 'Retry')}
-+        </Button>
-+      </main>
-+      <SiteCopyright />
-+    </div>
++    <PublicLayout showMainContainer={false}>
++      <div className='flex min-h-svh flex-col'>
++        <main className='flex flex-1 flex-col items-center justify-center gap-4 px-6 pt-20 pb-12 text-center'>
++          <div role='alert' className='max-w-md space-y-2'>
++            <h1 className='text-lg font-semibold'>
++              {t('auth.sessionCheck.title')}
++            </h1>
++            <p className='text-muted-foreground text-sm'>
++              {t('auth.sessionCheck.description')}
++            </p>
++          </div>
++          <Button onClick={retry} disabled={retrying} aria-busy={retrying}>
++            {t(retrying ? 'Loading...' : 'Retry')}
++          </Button>
++        </main>
++      </div>
++    </PublicLayout>
 +  )
 +}
 diff --git a/web/src/components/config-drawer.tsx b/web/src/components/config-drawer.tsx
@@ -520,6 +521,34 @@ index d63e678..949d4ed 100644
          </div>
        )}
      </Header>
+diff --git a/web/src/components/layout/components/app-sidebar.tsx b/web/src/components/layout/components/app-sidebar.tsx
+index f8c238a..1aecff0 100644
+--- a/web/src/components/layout/components/app-sidebar.tsx
++++ b/web/src/components/layout/components/app-sidebar.tsx
+@@ -20,6 +20,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+ 
+ import { Sidebar, SidebarContent, SidebarRail } from '@/components/ui/sidebar'
+ import { useLayout } from '@/context/layout-provider'
++import { useIsCompactDesktop } from '@/hooks/use-layout-viewport'
+ import { useSidebarView } from '@/hooks/use-sidebar-view'
+ import { MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion'
+ 
+@@ -47,9 +48,14 @@ export function AppSidebar() {
+   const { collapsible, variant } = useLayout()
+   const { key, view, navGroups } = useSidebarView()
+   const shouldReduce = useReducedMotion()
++  const compactDesktop = useIsCompactDesktop()
++  // Keep the sidebar on the canvas at tablet widths, even if an older desktop
++  // preference selected offcanvas. Do not overwrite that saved preference.
++  const effectiveCollapsible =
++    compactDesktop && collapsible === 'offcanvas' ? 'icon' : collapsible
+ 
+   return (
+-    <Sidebar collapsible={collapsible} variant={variant}>
++    <Sidebar collapsible={effectiveCollapsible} variant={variant}>
+       {view && <SidebarViewHeader view={view} />}
+ 
+       <SidebarContent className='py-2'>
 diff --git a/web/src/components/layout/components/authenticated-layout.tsx b/web/src/components/layout/components/authenticated-layout.tsx
 index bf38792..425073f 100644
 --- a/web/src/components/layout/components/authenticated-layout.tsx
@@ -852,7 +881,7 @@ index 438fc6c..d6ff93e 100644
 -}
 +export { SiteCopyright as Footer } from '@/components/site-copyright'
 diff --git a/web/src/components/layout/components/public-header.tsx b/web/src/components/layout/components/public-header.tsx
-index dd4b0b0..c8b5897 100644
+index dd4b0b0..49e72e5 100644
 --- a/web/src/components/layout/components/public-header.tsx
 +++ b/web/src/components/layout/components/public-header.tsx
 @@ -21,6 +21,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
@@ -863,7 +892,63 @@ index dd4b0b0..c8b5897 100644
  import { LanguageSwitcher } from '@/components/language-switcher'
  import { NotificationPopover } from '@/components/notification-popover'
  import { ProfileDropdown } from '@/components/profile-dropdown'
-@@ -288,6 +289,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -28,6 +29,7 @@ import { ThemeSwitch } from '@/components/theme-switch'
+ import { Button } from '@/components/ui/button'
+ import { Skeleton } from '@/components/ui/skeleton'
+ import { SystemUpdateAction } from '@/features/system-update/system-update-action'
++import { useIsMobile } from '@/hooks/use-mobile'
+ import { useNotifications } from '@/hooks/use-notifications'
+ import { useSystemConfig } from '@/hooks/use-system-config'
+ import { useTopNavLinks } from '@/hooks/use-top-nav-links'
+@@ -46,6 +48,8 @@ type AuthPromptTarget = {
+ }
+ 
+ export interface PublicHeaderProps {
++  /** Same shell and styling; auth pages may suppress a duplicate sign-in action. */
++  mode?: 'default' | 'auth'
+   navLinks?: TopNavLink[]
+   mobileLinks?: TopNavLink[]
+   navContent?: React.ReactNode
+@@ -78,6 +82,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+   const navigate = useNavigate()
+   const [scrolled, setScrolled] = useState(false)
+   const [mobileOpen, setMobileOpen] = useState(false)
++  const isMobile = useIsMobile()
+   const [authPromptTarget, setAuthPromptTarget] =
+     useState<AuthPromptTarget | null>(null)
+   const [authPromptSecondsLeft, setAuthPromptSecondsLeft] =
+@@ -96,6 +101,11 @@ export function PublicHeader(props: PublicHeaderProps) {
+ 
+   const user = auth.user
+   const isAuthenticated = !!user
++  const showAuthActions =
++    showAuthButtons &&
++    (props.mode !== 'auth' ||
++      isAuthenticated ||
++      !['/sign-in', '/sign-up', '/register'].includes(pathname))
+   const displaySiteName = customSiteName || systemName
+   const links = dynamicLinks.length > 0 ? dynamicLinks : navLinks
+ 
+@@ -130,11 +140,16 @@ export function PublicHeader(props: PublicHeaderProps) {
+   }, [])
+ 
+   useEffect(() => {
+-    document.body.style.overflow = mobileOpen ? 'hidden' : ''
++    // Resizing/rotating out of the phone menu must release the scroll lock.
++    if (!isMobile) setMobileOpen(false)
++  }, [isMobile])
++
++  useEffect(() => {
++    document.body.style.overflow = mobileOpen && isMobile ? 'hidden' : ''
+     return () => {
+       document.body.style.overflow = ''
+     }
+-  }, [mobileOpen])
++  }, [mobileOpen, isMobile])
+ 
+   useEffect(() => {
+     if (!authPromptTarget) return
+@@ -288,6 +303,7 @@ export function PublicHeader(props: PublicHeaderProps) {
                )}
  
                {showLanguageSwitcher && <LanguageSwitcher />}
@@ -871,15 +956,27 @@ index dd4b0b0..c8b5897 100644
                {showThemeSwitch && <ThemeSwitch />}
                {showNotifications && (
                  <NotificationPopover
-@@ -312,6 +314,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -302,7 +318,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+                 />
+               )}
+ 
+-              {showAuthButtons && (
++              {showAuthActions && (
+                 <>
+                   <div className='bg-border/40 mx-1 h-4 w-px' />
+                   {authContent}
+@@ -312,8 +328,9 @@ export function PublicHeader(props: PublicHeaderProps) {
  
              {/* Mobile: compact actions + hamburger */}
              <div className='flex shrink-0 items-center gap-2 lg:hidden'>
 +              {showThemeSwitch && <InterfaceSkinMenu />}
                {showThemeSwitch && <ThemeSwitch />}
-               {showAuthButtons && !loading && isAuthenticated && (
+-              {showAuthButtons && !loading && isAuthenticated && (
++              {showAuthActions && !loading && isAuthenticated && (
                  <ProfileDropdown />
-@@ -322,6 +325,8 @@ export function PublicHeader(props: PublicHeaderProps) {
+               )}
+               <Button
+@@ -322,6 +339,8 @@ export function PublicHeader(props: PublicHeaderProps) {
                  size='icon'
                  className='size-9'
                  onClick={() => setMobileOpen((v) => !v)}
@@ -888,7 +985,7 @@ index dd4b0b0..c8b5897 100644
                  aria-label={t('Toggle navigation menu')}
                >
                  <div className='relative size-4'>
-@@ -352,6 +357,19 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -352,6 +371,19 @@ export function PublicHeader(props: PublicHeaderProps) {
  
        {/* Mobile full-screen overlay */}
        <div
@@ -908,7 +1005,7 @@ index dd4b0b0..c8b5897 100644
          className={cn(
            'bg-background/98 fixed inset-0 z-40 backdrop-blur-2xl transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] lg:pointer-events-none lg:hidden',
            mobileOpen
-@@ -359,7 +377,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -359,7 +391,7 @@ export function PublicHeader(props: PublicHeaderProps) {
              : 'pointer-events-none opacity-0'
          )}
        >
@@ -917,10 +1014,11 @@ index dd4b0b0..c8b5897 100644
            <nav className='flex flex-col gap-1'>
              {links.map((link, i) => {
                const isActive = pathname === link.href
-@@ -415,6 +433,13 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -415,7 +447,14 @@ export function PublicHeader(props: PublicHeaderProps) {
              )}
              style={{ transitionDelay: mobileOpen ? '250ms' : '0ms' }}
            >
+-            {showAuthButtons && (
 +            {showThemeSwitch && (
 +              <div className='flex items-center justify-between'>
 +                <span>{t('Interface skin')}</span>
@@ -928,14 +1026,15 @@ index dd4b0b0..c8b5897 100644
 +              </div>
 +            )}
 +            {showLanguageSwitcher && <LanguageSwitcher />}
-             {showAuthButtons && (
++            {showAuthActions && (
                <Link
                  to={isAuthenticated ? '/dashboard' : '/sign-in'}
+                 onClick={() => setMobileOpen(false)}
 diff --git a/web/src/components/layout/components/public-layout.tsx b/web/src/components/layout/components/public-layout.tsx
-index bcb65db..74f5a2f 100644
+index bcb65db..bb83e1f 100644
 --- a/web/src/components/layout/components/public-layout.tsx
 +++ b/web/src/components/layout/components/public-layout.tsx
-@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+@@ -16,11 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
  
  For commercial licensing, please contact support@quantumnous.com
  */
@@ -944,7 +1043,13 @@ index bcb65db..74f5a2f 100644
  import type { TopNavLink } from '../types'
  import { PublicHeader, type PublicHeaderProps } from './public-header'
  
-@@ -34,7 +36,10 @@ type PublicLayoutProps = {
+ type PublicLayoutProps = {
+   children: React.ReactNode
++  showCopyright?: boolean
+   showMainContainer?: boolean
+   navContent?: React.ReactNode
+   headerProps?: Omit<PublicHeaderProps, 'navContent'>
+@@ -34,7 +37,10 @@ type PublicLayoutProps = {
  
  export function PublicLayout(props: PublicLayoutProps) {
    return (
@@ -956,11 +1061,11 @@ index bcb65db..74f5a2f 100644
        <PublicHeader
          navContent={props.navContent}
          navLinks={props.navLinks}
-@@ -53,6 +58,7 @@ export function PublicLayout(props: PublicLayoutProps) {
+@@ -53,6 +59,7 @@ export function PublicLayout(props: PublicLayoutProps) {
        ) : (
          props.children
        )}
-+      <SiteCopyright />
++      {props.showCopyright !== false && <SiteCopyright />}
      </div>
    )
  }
@@ -1452,25 +1557,426 @@ index e6ca22d..4c7a6a5 100644
  import { Skeleton } from '@/components/ui/skeleton'
  import { isHttpUrl, isLikelyHtml } from '@/lib/content-format'
 diff --git a/web/src/features/auth/auth-layout.tsx b/web/src/features/auth/auth-layout.tsx
-index ba3a5bf..d042350 100644
+index ba3a5bf..d91fc71 100644
 --- a/web/src/features/auth/auth-layout.tsx
 +++ b/web/src/features/auth/auth-layout.tsx
-@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
- import { Link } from '@tanstack/react-router'
- import { useTranslation } from 'react-i18next'
+@@ -16,48 +16,28 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
  
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { Link } from '@tanstack/react-router'
+-import { useTranslation } from 'react-i18next'
+-
+-import { Skeleton } from '@/components/ui/skeleton'
+-import { useSystemConfig } from '@/hooks/use-system-config'
++import { PublicLayout } from '@/components/layout/components/public-layout'
 +import { SiteCopyright } from '@/components/site-copyright'
- import { Skeleton } from '@/components/ui/skeleton'
- import { useSystemConfig } from '@/hooks/use-system-config'
  
-@@ -56,6 +57,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
-       <div className='container flex items-center pt-16 sm:pt-0'>
-         <div className='mx-auto flex w-full flex-col justify-center space-y-2 px-4 py-8 sm:w-[480px] sm:p-8'>
-           {children}
-+          <SiteCopyright />
+ type AuthLayoutProps = {
+   children: React.ReactNode
+ }
+ 
+-export function AuthLayout({ children }: AuthLayoutProps) {
+-  const { t } = useTranslation()
+-  const { systemName, logo, loading } = useSystemConfig()
+-
++export function AuthLayout(props: AuthLayoutProps) {
+   return (
+-    <div className='relative grid h-svh max-w-none'>
+-      <Link
+-        to='/'
+-        className='absolute top-4 left-4 z-10 flex items-center gap-2 transition-opacity hover:opacity-80 sm:top-8 sm:left-8'
+-      >
+-        <div className='relative h-8 w-8'>
+-          {loading ? (
+-            <Skeleton className='absolute inset-0 rounded-full' />
+-          ) : (
+-            <img
+-              src={logo}
+-              alt={t('Logo')}
+-              className='h-8 w-8 rounded-full object-cover'
+-            />
+-          )}
+-        </div>
+-        {loading ? (
+-          <Skeleton className='h-6 w-24' />
+-        ) : (
+-          <h1 className='text-xl font-medium'>{systemName}</h1>
+-        )}
+-      </Link>
+-      <div className='container flex items-center pt-16 sm:pt-0'>
+-        <div className='mx-auto flex w-full flex-col justify-center space-y-2 px-4 py-8 sm:w-[480px] sm:p-8'>
+-          {children}
++    <PublicLayout
++      showMainContainer={false}
++      showCopyright={false}
++      headerProps={{ mode: 'auth' }}
++    >
++      <div className='relative grid h-svh max-w-none'>
++        <div className='container flex items-center pt-16'>
++          <div className='mx-auto flex w-full flex-col justify-center space-y-2 px-4 py-8 sm:w-[480px] sm:p-8'>
++            {props.children}
++            <SiteCopyright />
++          </div>
          </div>
        </div>
-     </div>
+-    </div>
++    </PublicLayout>
+   )
+ }
+diff --git a/web/src/features/errors/error-page-frame.tsx b/web/src/features/errors/error-page-frame.tsx
+new file mode 100644
+index 0000000..f43336f
+--- /dev/null
++++ b/web/src/features/errors/error-page-frame.tsx
+@@ -0,0 +1,31 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import type { ReactNode } from 'react'
++
++import { PublicLayout } from '@/components/layout/components/public-layout'
++
++export type ErrorPageFrameProps = {
++  children: ReactNode
++  embedded?: boolean
++}
++
++export function ErrorPageFrame(props: ErrorPageFrameProps) {
++  if (props.embedded) return <>{props.children}</>
++  return <PublicLayout showMainContainer={false}>{props.children}</PublicLayout>
++}
+diff --git a/web/src/features/errors/forbidden.tsx b/web/src/features/errors/forbidden.tsx
+index d121f24..bff5ce1 100644
+--- a/web/src/features/errors/forbidden.tsx
++++ b/web/src/features/errors/forbidden.tsx
+@@ -21,28 +21,32 @@ import { useTranslation } from 'react-i18next'
+ 
+ import { Button } from '@/components/ui/button'
+ 
+-export function ForbiddenError() {
++import { ErrorPageFrame } from './error-page-frame'
++
++export function ForbiddenError(props: { embedded?: boolean }) {
+   const { t } = useTranslation()
+   const navigate = useNavigate()
+   const { history } = useRouter()
+   return (
+-    <div className='h-svh'>
+-      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
+-        <h1 className='text-[7rem] leading-tight font-bold'>403</h1>
+-        <span className='font-medium'>{t('Access Forbidden')}</span>
+-        <p className='text-muted-foreground text-center'>
+-          {t("You don't have necessary permission")} <br />
+-          {t('to view this resource.')}
+-        </p>
+-        <div className='mt-6 flex gap-4'>
+-          <Button variant='outline' onClick={() => history.go(-1)}>
+-            {t('Go Back')}
+-          </Button>
+-          <Button onClick={() => navigate({ to: '/' })}>
+-            {t('Back to Home')}
+-          </Button>
++    <ErrorPageFrame embedded={props.embedded}>
++      <div className='h-svh'>
++        <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
++          <h1 className='text-[7rem] leading-tight font-bold'>403</h1>
++          <span className='font-medium'>{t('Access Forbidden')}</span>
++          <p className='text-muted-foreground text-center'>
++            {t("You don't have necessary permission")} <br />
++            {t('to view this resource.')}
++          </p>
++          <div className='mt-6 flex gap-4'>
++            <Button variant='outline' onClick={() => history.go(-1)}>
++              {t('Go Back')}
++            </Button>
++            <Button onClick={() => navigate({ to: '/' })}>
++              {t('Back to Home')}
++            </Button>
++          </div>
+         </div>
+       </div>
+-    </div>
++    </ErrorPageFrame>
+   )
+ }
+diff --git a/web/src/features/errors/general-error.tsx b/web/src/features/errors/general-error.tsx
+index 180079d..315036e 100644
+--- a/web/src/features/errors/general-error.tsx
++++ b/web/src/features/errors/general-error.tsx
+@@ -23,10 +23,13 @@ import { useTranslation } from 'react-i18next'
+ import { Button } from '@/components/ui/button'
+ import { cn } from '@/lib/utils'
+ 
++import { ErrorPageFrame } from './error-page-frame'
++
+ const FEEDBACK_URL = 'https://github.com/QuantumNous/new-api/issues'
+ 
+ type GeneralErrorProps = React.HTMLAttributes<HTMLDivElement> & {
+   minimal?: boolean
++  embedded?: boolean
+   error?: unknown
+ }
+ 
+@@ -41,6 +44,7 @@ function getHttpStatus(error: unknown): number | undefined {
+ export function GeneralError({
+   className,
+   minimal = false,
++  embedded = false,
+   error,
+ }: GeneralErrorProps) {
+   const { t } = useTranslation()
+@@ -78,43 +82,45 @@ export function GeneralError({
+     : t('Please try again later.')
+ 
+   return (
+-    <div className={cn('h-svh w-full', className)}>
+-      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
+-        {!minimal && status !== undefined && (
+-          <h1 className='text-[7rem] leading-tight font-bold'>{status}</h1>
+-        )}
+-        <span className='font-medium'>{title}</span>
+-        <p className='text-muted-foreground text-center'>
+-          {t('We apologize for the inconvenience.')} <br /> {description}
+-        </p>
+-        {!minimal && (
+-          <p className='text-muted-foreground text-center text-sm'>
+-            {t('If this keeps happening, please report it on GitHub Issues.')}
++    <ErrorPageFrame embedded={embedded || minimal}>
++      <div className={cn('h-svh w-full', className)}>
++        <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
++          {!minimal && status !== undefined && (
++            <h1 className='text-[7rem] leading-tight font-bold'>{status}</h1>
++          )}
++          <span className='font-medium'>{title}</span>
++          <p className='text-muted-foreground text-center'>
++            {t('We apologize for the inconvenience.')} <br /> {description}
+           </p>
+-        )}
+-        {!minimal && (
+-          <div className='mt-6 flex flex-wrap justify-center gap-4'>
+-            <Button variant='outline' onClick={() => history.go(-1)}>
+-              {t('Go Back')}
+-            </Button>
+-            <Button
+-              variant='outline'
+-              render={
+-                <a
+-                  href={FEEDBACK_URL}
+-                  target='_blank'
+-                  rel='noopener noreferrer'
+-                />
+-              }
+-            >
+-              {t('Report an issue')}
+-            </Button>
+-            <Button onClick={() => navigate({ to: '/' })}>
+-              {t('Back to Home')}
+-            </Button>
+-          </div>
+-        )}
++          {!minimal && (
++            <p className='text-muted-foreground text-center text-sm'>
++              {t('If this keeps happening, please report it on GitHub Issues.')}
++            </p>
++          )}
++          {!minimal && (
++            <div className='mt-6 flex flex-wrap justify-center gap-4'>
++              <Button variant='outline' onClick={() => history.go(-1)}>
++                {t('Go Back')}
++              </Button>
++              <Button
++                variant='outline'
++                render={
++                  <a
++                    href={FEEDBACK_URL}
++                    target='_blank'
++                    rel='noopener noreferrer'
++                  />
++                }
++              >
++                {t('Report an issue')}
++              </Button>
++              <Button onClick={() => navigate({ to: '/' })}>
++                {t('Back to Home')}
++              </Button>
++            </div>
++          )}
++        </div>
+       </div>
+-    </div>
++    </ErrorPageFrame>
+   )
+ }
+diff --git a/web/src/features/errors/maintenance-error.tsx b/web/src/features/errors/maintenance-error.tsx
+index 8d6b7ba..8b6e3fa 100644
+--- a/web/src/features/errors/maintenance-error.tsx
++++ b/web/src/features/errors/maintenance-error.tsx
+@@ -20,23 +20,27 @@ import { useTranslation } from 'react-i18next'
+ 
+ import { Button } from '@/components/ui/button'
+ 
+-export function MaintenanceError() {
++import { ErrorPageFrame } from './error-page-frame'
++
++export function MaintenanceError(props: { embedded?: boolean }) {
+   const { t } = useTranslation()
+   return (
+-    <div className='h-svh'>
+-      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
+-        <h1 className='text-[7rem] leading-tight font-bold'>503</h1>
+-        <span className='font-medium'>
+-          {t('Website is under maintenance!')}
+-        </span>
+-        <p className='text-muted-foreground text-center'>
+-          {t('The site is not available at the moment.')} <br />
+-          {t("We'll be back online shortly.")}
+-        </p>
+-        <div className='mt-6 flex gap-4'>
+-          <Button variant='outline'>{t('Learn more')}</Button>
++    <ErrorPageFrame embedded={props.embedded}>
++      <div className='h-svh'>
++        <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
++          <h1 className='text-[7rem] leading-tight font-bold'>503</h1>
++          <span className='font-medium'>
++            {t('Website is under maintenance!')}
++          </span>
++          <p className='text-muted-foreground text-center'>
++            {t('The site is not available at the moment.')} <br />
++            {t("We'll be back online shortly.")}
++          </p>
++          <div className='mt-6 flex gap-4'>
++            <Button variant='outline'>{t('Learn more')}</Button>
++          </div>
+         </div>
+       </div>
+-    </div>
++    </ErrorPageFrame>
+   )
+ }
+diff --git a/web/src/features/errors/not-found-error.tsx b/web/src/features/errors/not-found-error.tsx
+index 49605d0..ef784a8 100644
+--- a/web/src/features/errors/not-found-error.tsx
++++ b/web/src/features/errors/not-found-error.tsx
+@@ -21,28 +21,32 @@ import { useTranslation } from 'react-i18next'
+ 
+ import { Button } from '@/components/ui/button'
+ 
+-export function NotFoundError() {
++import { ErrorPageFrame } from './error-page-frame'
++
++export function NotFoundError(props: { embedded?: boolean }) {
+   const { t } = useTranslation()
+   const navigate = useNavigate()
+   const { history } = useRouter()
+   return (
+-    <div className='h-svh'>
+-      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
+-        <h1 className='text-[7rem] leading-tight font-bold'>404</h1>
+-        <span className='font-medium'>{t('Oops! Page Not Found!')}</span>
+-        <p className='text-muted-foreground text-center'>
+-          {t("It seems like the page you're looking for")} <br />
+-          {t('does not exist or might have been removed.')}
+-        </p>
+-        <div className='mt-6 flex gap-4'>
+-          <Button variant='outline' onClick={() => history.go(-1)}>
+-            {t('Go Back')}
+-          </Button>
+-          <Button onClick={() => navigate({ to: '/' })}>
+-            {t('Back to Home')}
+-          </Button>
++    <ErrorPageFrame embedded={props.embedded}>
++      <div className='h-svh'>
++        <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
++          <h1 className='text-[7rem] leading-tight font-bold'>404</h1>
++          <span className='font-medium'>{t('Oops! Page Not Found!')}</span>
++          <p className='text-muted-foreground text-center'>
++            {t("It seems like the page you're looking for")} <br />
++            {t('does not exist or might have been removed.')}
++          </p>
++          <div className='mt-6 flex gap-4'>
++            <Button variant='outline' onClick={() => history.go(-1)}>
++              {t('Go Back')}
++            </Button>
++            <Button onClick={() => navigate({ to: '/' })}>
++              {t('Back to Home')}
++            </Button>
++          </div>
+         </div>
+       </div>
+-    </div>
++    </ErrorPageFrame>
+   )
+ }
+diff --git a/web/src/features/errors/unauthorized-error.tsx b/web/src/features/errors/unauthorized-error.tsx
+index ca6d471..d1f05ef 100644
+--- a/web/src/features/errors/unauthorized-error.tsx
++++ b/web/src/features/errors/unauthorized-error.tsx
+@@ -21,28 +21,32 @@ import { useTranslation } from 'react-i18next'
+ 
+ import { Button } from '@/components/ui/button'
+ 
+-export function UnauthorisedError() {
++import { ErrorPageFrame } from './error-page-frame'
++
++export function UnauthorisedError(props: { embedded?: boolean }) {
+   const { t } = useTranslation()
+   const navigate = useNavigate()
+   const { history } = useRouter()
+   return (
+-    <div className='h-svh'>
+-      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
+-        <h1 className='text-[7rem] leading-tight font-bold'>401</h1>
+-        <span className='font-medium'>{t('Unauthorized Access')}</span>
+-        <p className='text-muted-foreground text-center'>
+-          {t('Please log in with the appropriate credentials')} <br />{' '}
+-          {t('to access this resource.')}
+-        </p>
+-        <div className='mt-6 flex gap-4'>
+-          <Button variant='outline' onClick={() => history.go(-1)}>
+-            {t('Go Back')}
+-          </Button>
+-          <Button onClick={() => navigate({ to: '/' })}>
+-            {t('Back to Home')}
+-          </Button>
++    <ErrorPageFrame embedded={props.embedded}>
++      <div className='h-svh'>
++        <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
++          <h1 className='text-[7rem] leading-tight font-bold'>401</h1>
++          <span className='font-medium'>{t('Unauthorized Access')}</span>
++          <p className='text-muted-foreground text-center'>
++            {t('Please log in with the appropriate credentials')} <br />{' '}
++            {t('to access this resource.')}
++          </p>
++          <div className='mt-6 flex gap-4'>
++            <Button variant='outline' onClick={() => history.go(-1)}>
++              {t('Go Back')}
++            </Button>
++            <Button onClick={() => navigate({ to: '/' })}>
++              {t('Back to Home')}
++            </Button>
++          </div>
+         </div>
+       </div>
+-    </div>
++    </ErrorPageFrame>
+   )
+ }
 diff --git a/web/src/features/home/components/sections/cta.tsx b/web/src/features/home/components/sections/cta.tsx
 index cffb4ca..fffa752 100644
 --- a/web/src/features/home/components/sections/cta.tsx
@@ -1623,6 +2129,343 @@ index 519c8d4..74309d0 100644
  import { PageTransition } from '@/components/page-transition'
  import { Skeleton } from '@/components/ui/skeleton'
  
+diff --git a/web/src/features/setup/setup-wizard.tsx b/web/src/features/setup/setup-wizard.tsx
+index f41caf5..6d94a0a 100644
+--- a/web/src/features/setup/setup-wizard.tsx
++++ b/web/src/features/setup/setup-wizard.tsx
+@@ -24,7 +24,7 @@ import { useTranslation } from 'react-i18next'
+ import { toast } from 'sonner'
+ 
+ import { ErrorState } from '@/components/error-state'
+-import { LanguageSwitcher } from '@/components/language-switcher'
++import { PublicLayout } from '@/components/layout/components/public-layout'
+ import { LoadingState } from '@/components/loading-state'
+ import {
+   Card,
+@@ -80,7 +80,7 @@ export function SetupWizard() {
+   const { t } = useTranslation()
+   const navigate = useNavigate()
+   const queryClient = useQueryClient()
+-  const { systemName, logo, loading: systemConfigLoading } = useSystemConfig()
++  const { systemName, loading: systemConfigLoading } = useSystemConfig()
+ 
+   const [currentStep, setCurrentStep] = useState(0)
+   const [setupStatus, setSetupStatus] = useState<SetupStatus | undefined>()
+@@ -283,120 +283,110 @@ export function SetupWizard() {
+   }
+ 
+   return (
+-    <div className='bg-muted/40 relative min-h-svh py-10'>
+-      <div className='absolute top-4 right-4 sm:top-6 sm:right-6'>
+-        <LanguageSwitcher />
+-      </div>
+-      <div className='container mx-auto flex max-w-5xl flex-col gap-8 px-4 sm:px-6'>
+-        <div className='flex flex-col items-center gap-3'>
+-          <div className='relative h-12 w-12'>
++    <PublicLayout showMainContainer={false}>
++      <div className='bg-muted/40 relative min-h-svh py-10 pt-20'>
++        <div className='container mx-auto flex max-w-5xl flex-col gap-8 px-4 sm:px-6'>
++          <div className='flex flex-col items-center gap-3'>
+             {systemConfigLoading ? (
+-              <Skeleton className='absolute inset-0 rounded-full' />
++              <Skeleton className='h-7 w-40' />
+             ) : (
+-              <img
+-                src={logo}
+-                alt={t('System logo')}
+-                className='h-12 w-12 rounded-full object-cover shadow-sm'
+-              />
++              <h1 className='text-2xl font-semibold tracking-tight'>
++                {t('Initialize')} {systemName}
++              </h1>
+             )}
++            <p className='text-muted-foreground text-center text-sm sm:text-base'>
++              {t(
++                'Follow the guided steps to prepare your workspace before the first login.'
++              )}
++            </p>
+           </div>
+-          {systemConfigLoading ? (
+-            <Skeleton className='h-7 w-40' />
+-          ) : (
+-            <h1 className='text-2xl font-semibold tracking-tight'>
+-              {t('Initialize')} {systemName}
+-            </h1>
+-          )}
+-          <p className='text-muted-foreground text-center text-sm sm:text-base'>
+-            {t(
+-              'Follow the guided steps to prepare your workspace before the first login.'
+-            )}
+-          </p>
+-        </div>
+ 
+-        <Card className='shadow-lg'>
+-          <CardHeader className='space-y-2'>
+-            <CardTitle className='text-xl font-semibold'>
+-              {t('System setup wizard')}
+-            </CardTitle>
+-            <CardDescription>
+-              {t('Complete these steps to finish the initial installation.')}
+-            </CardDescription>
+-          </CardHeader>
+-
+-          <CardContent className='space-y-6'>
+-            <ol className='grid gap-3 sm:grid-cols-4'>
+-              {STEPS.map((step, index) => {
+-                const isActive = currentStep === index
+-                const isCompleted = currentStep > index
+-                return (
+-                  <li
+-                    key={step.titleKey}
+-                    className={cn('rounded-xl border p-3', {
+-                      'border-primary ring-primary/20 ring-2': isActive,
+-                      'border-primary/40 bg-primary/5':
+-                        !isActive && isCompleted,
+-                      'border-muted bg-card': !isActive && !isCompleted,
+-                    })}
+-                  >
+-                    <div className='flex items-start gap-3'>
+-                      <span
+-                        className={cn(
+-                          'flex size-6 items-center justify-center rounded-md border text-xs font-semibold',
+-                          isActive || isCompleted
+-                            ? 'border-primary bg-primary text-primary-foreground'
+-                            : 'border-muted-foreground/40 text-muted-foreground'
+-                        )}
+-                      >
+-                        {index + 1}
+-                      </span>
+-                      <div className='space-y-1'>
+-                        <p className='text-sm font-semibold'>
+-                          {t(step.titleKey)}
+-                        </p>
+-                        <p className='text-muted-foreground text-xs'>
+-                          {t(step.descriptionKey)}
+-                        </p>
++          <Card className='shadow-lg'>
++            <CardHeader className='space-y-2'>
++              <CardTitle className='text-xl font-semibold'>
++                {t('System setup wizard')}
++              </CardTitle>
++              <CardDescription>
++                {t('Complete these steps to finish the initial installation.')}
++              </CardDescription>
++            </CardHeader>
++
++            <CardContent className='space-y-6'>
++              <ol className='grid gap-3 sm:grid-cols-4'>
++                {STEPS.map((step, index) => {
++                  const isActive = currentStep === index
++                  const isCompleted = currentStep > index
++                  return (
++                    <li
++                      key={step.titleKey}
++                      className={cn('rounded-xl border p-3', {
++                        'border-primary ring-primary/20 ring-2': isActive,
++                        'border-primary/40 bg-primary/5':
++                          !isActive && isCompleted,
++                        'border-muted bg-card': !isActive && !isCompleted,
++                      })}
++                    >
++                      <div className='flex items-start gap-3'>
++                        <span
++                          className={cn(
++                            'flex size-6 items-center justify-center rounded-md border text-xs font-semibold',
++                            isActive || isCompleted
++                              ? 'border-primary bg-primary text-primary-foreground'
++                              : 'border-muted-foreground/40 text-muted-foreground'
++                          )}
++                        >
++                          {index + 1}
++                        </span>
++                        <div className='space-y-1'>
++                          <p className='text-sm font-semibold'>
++                            {t(step.titleKey)}
++                          </p>
++                          <p className='text-muted-foreground text-xs'>
++                            {t(step.descriptionKey)}
++                          </p>
++                        </div>
+                       </div>
+-                    </div>
+-                  </li>
+-                )
+-              })}
+-            </ol>
+-
+-            {isLoading && <LoadingState message={t('Loading setup status…')} />}
+-            {!isLoading && isError && (
+-              <ErrorState
+-                title={t('We could not load the setup status.')}
+-                onRetry={() => refetch()}
+-              />
+-            )}
++                    </li>
++                  )
++                })}
++              </ol>
++
++              {isLoading && (
++                <LoadingState message={t('Loading setup status…')} />
++              )}
++              {!isLoading && isError && (
++                <ErrorState
++                  title={t('We could not load the setup status.')}
++                  onRetry={() => refetch()}
++                />
++              )}
++              {!isLoading && !isError && (
++                <Form {...form}>
++                  <form
++                    className='space-y-6'
++                    onSubmit={(event) => event.preventDefault()}
++                  >
++                    {currentStepComponent}
++                  </form>
++                </Form>
++              )}
++            </CardContent>
++
+             {!isLoading && !isError && (
+-              <Form {...form}>
+-                <form
+-                  className='space-y-6'
+-                  onSubmit={(event) => event.preventDefault()}
+-                >
+-                  {currentStepComponent}
+-                </form>
+-              </Form>
++              <CardFooter className='w-full justify-end border-t'>
++                <StepNavigation
++                  currentStep={currentStep}
++                  totalSteps={STEPS.length}
++                  onBack={handlePreviousStep}
++                  onNext={handleNextStep}
++                  onSubmit={handleSubmit}
++                  isSubmitting={mutation.isPending}
++                />
++              </CardFooter>
+             )}
+-          </CardContent>
+-
+-          {!isLoading && !isError && (
+-            <CardFooter className='w-full justify-end border-t'>
+-              <StepNavigation
+-                currentStep={currentStep}
+-                totalSteps={STEPS.length}
+-                onBack={handlePreviousStep}
+-                onNext={handleNextStep}
+-                onSubmit={handleSubmit}
+-                isSubmitting={mutation.isPending}
+-              />
+-            </CardFooter>
+-          )}
+-        </Card>
++          </Card>
++        </div>
+       </div>
+-    </div>
++    </PublicLayout>
+   )
+ }
+diff --git a/web/src/hooks/use-layout-viewport.ts b/web/src/hooks/use-layout-viewport.ts
+new file mode 100644
+index 0000000..1942e54
+--- /dev/null
++++ b/web/src/hooks/use-layout-viewport.ts
+@@ -0,0 +1,34 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import { useMediaQuery } from '@/hooks/use-media-query'
++
++// Keep DESKTOP_MIN_WIDTH in sync with layout-breakpoints.css (48rem).
++// Layout depends only on CSS viewport width, never UA, touch or pointer type.
++const DESKTOP_MIN_WIDTH = 768
++const WIDE_DESKTOP_MIN_WIDTH = 1024
++const PHONE_QUERY = `(width < ${DESKTOP_MIN_WIDTH}px)`
++const COMPACT_DESKTOP_QUERY = `(min-width: ${DESKTOP_MIN_WIDTH}px) and (width < ${WIDE_DESKTOP_MIN_WIDTH}px)`
++
++export function useIsMobile(): boolean {
++  return useMediaQuery(PHONE_QUERY)
++}
++
++export function useIsCompactDesktop(): boolean {
++  return useMediaQuery(COMPACT_DESKTOP_QUERY)
++}
+diff --git a/web/src/hooks/use-mobile.ts b/web/src/hooks/use-mobile.ts
+index cb56ee6..e6471c7 100644
+--- a/web/src/hooks/use-mobile.ts
++++ b/web/src/hooks/use-mobile.ts
+@@ -16,22 +16,5 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import * as React from 'react'
+-
+-const MOBILE_BREAKPOINT = 768
+-
+-export function useIsMobile() {
+-  const [isMobile, setIsMobile] = React.useState<boolean | undefined>(undefined)
+-
+-  React.useEffect(() => {
+-    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`)
+-    const onChange = () => {
+-      setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
+-    }
+-    mql.addEventListener('change', onChange)
+-    setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
+-    return () => mql.removeEventListener('change', onChange)
+-  }, [])
+-
+-  return !!isMobile
+-}
++// Preserve both upstream entry points with one viewport implementation.
++export { useIsMobile } from './use-layout-viewport'
+diff --git a/web/src/hooks/use-mobile.tsx b/web/src/hooks/use-mobile.tsx
+index cb56ee6..e6471c7 100644
+--- a/web/src/hooks/use-mobile.tsx
++++ b/web/src/hooks/use-mobile.tsx
+@@ -16,22 +16,5 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import * as React from 'react'
+-
+-const MOBILE_BREAKPOINT = 768
+-
+-export function useIsMobile() {
+-  const [isMobile, setIsMobile] = React.useState<boolean | undefined>(undefined)
+-
+-  React.useEffect(() => {
+-    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`)
+-    const onChange = () => {
+-      setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
+-    }
+-    mql.addEventListener('change', onChange)
+-    setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
+-    return () => mql.removeEventListener('change', onChange)
+-  }, [])
+-
+-  return !!isMobile
+-}
++// Preserve both upstream entry points with one viewport implementation.
++export { useIsMobile } from './use-layout-viewport'
 diff --git a/web/src/i18n/config.ts b/web/src/i18n/config.ts
 index b060375..82aec93 100644
 --- a/web/src/i18n/config.ts
@@ -2107,19 +2950,21 @@ index 0096a8d..dbb0338 100644
    font: 'newapi:theme:v1:font',
    radius: 'newapi:theme:v1:radius',
 diff --git a/web/src/main.tsx b/web/src/main.tsx
-index aef3f7c..2f84cbf 100644
+index aef3f7c..abce6c2 100644
 --- a/web/src/main.tsx
 +++ b/web/src/main.tsx
-@@ -31,7 +31,7 @@ import { readCachedStatus, statusQueryOptions } from '@/lib/status-query'
+@@ -30,8 +30,9 @@ import { readCachedStatus, statusQueryOptions } from '@/lib/status-query'
+ 
  import { DirectionProvider } from './context/direction-provider'
  import { FontProvider } from './context/font-provider'
++import { ThemeCustomizationProvider } from './context/theme-customization-provider'
  import { ThemeProvider } from './context/theme-provider'
 -import './i18n/config'
 +import { i18nReady } from './i18n/config'
  // Generated Routes
  import { routeTree } from './routeTree.gen'
  
-@@ -100,19 +100,21 @@ if (!rootElement) {
+@@ -100,19 +101,23 @@ if (!rootElement) {
      /* empty */
    }
  })()
@@ -2148,7 +2993,9 @@ index aef3f7c..2f84cbf 100644
 +          <ThemeProvider>
 +            <FontProvider>
 +              <DirectionProvider>
-+                <RouterProvider router={router} />
++                <ThemeCustomizationProvider>
++                  <RouterProvider router={router} />
++                </ThemeCustomizationProvider>
 +              </DirectionProvider>
 +            </FontProvider>
 +          </ThemeProvider>
@@ -2157,6 +3004,73 @@ index aef3f7c..2f84cbf 100644
 +    )
 +  }
 +})
+diff --git a/web/src/routes/(auth)/oauth.tsx b/web/src/routes/(auth)/oauth.tsx
+index 9d5a421..8c623b2 100644
+--- a/web/src/routes/(auth)/oauth.tsx
++++ b/web/src/routes/(auth)/oauth.tsx
+@@ -19,8 +19,11 @@ For commercial licensing, please contact support@quantumnous.com
+ import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
+ import i18next from 'i18next'
+ import { useEffect } from 'react'
++import { useTranslation } from 'react-i18next'
+ 
++import { LoadingState } from '@/components/loading-state'
+ import { wechatLoginByCode } from '@/features/auth/api'
++import { AuthLayout } from '@/features/auth/auth-layout'
+ import { sanitizeAuthRedirect } from '@/features/auth/lib/auth-redirect'
+ import { applyAuthBundle, isAuthBundle } from '@/lib/api'
+ import { handleServerError } from '@/lib/handle-server-error'
+@@ -28,6 +31,7 @@ import { AuthOperationError } from '@/lib/secure-verification'
+ import { createServerError } from '@/lib/server-error-message'
+ 
+ function OAuthComponent() {
++  const { t } = useTranslation()
+   const navigate = useNavigate()
+   const search = useSearch({ from: '/(auth)/oauth' }) as {
+     redirect?: string
+@@ -61,7 +65,11 @@ function OAuthComponent() {
+     })()
+   }, [navigate, search])
+ 
+-  return null
++  return (
++    <AuthLayout>
++      <LoadingState message={t('Processing OAuth response...')} />
++    </AuthLayout>
++  )
+ }
+ 
+ export const Route = createFileRoute('/(auth)/oauth')({
+diff --git a/web/src/routes/__root.tsx b/web/src/routes/__root.tsx
+index 41b52cd..f604043 100644
+--- a/web/src/routes/__root.tsx
++++ b/web/src/routes/__root.tsx
+@@ -29,7 +29,6 @@ import { useEffect } from 'react'
+ 
+ import { NavigationProgress } from '@/components/navigation-progress'
+ import { Toaster } from '@/components/ui/sonner'
+-import { ThemeCustomizationProvider } from '@/context/theme-customization-provider'
+ import { saveAffiliateCode } from '@/features/auth/lib/storage'
+ import { GeneralError } from '@/features/errors/general-error'
+ import { NotFoundError } from '@/features/errors/not-found-error'
+@@ -93,7 +92,7 @@ function RootComponent() {
+   )
+ 
+   return (
+-    <ThemeCustomizationProvider>
++    <>
+       <NavigationProgress />
+       <Outlet />
+       <Toaster closeButton duration={5000} position='top-center' richColors />
+@@ -103,7 +102,7 @@ function RootComponent() {
+           <TanStackRouterDevtools position='bottom-right' />
+         </>
+       )}
+-    </ThemeCustomizationProvider>
++    </>
+   )
+ }
+ 
 diff --git a/web/src/routes/_authenticated/channels/index.tsx b/web/src/routes/_authenticated/channels/index.tsx
 index 872e149..2b31cfa 100644
 --- a/web/src/routes/_authenticated/channels/index.tsx
@@ -2232,6 +3146,31 @@ index b27bcfe..86cb027 100644
      throw redirect({
        to: '/dashboard/$section',
        params: { section: DASHBOARD_DEFAULT_SECTION },
+diff --git a/web/src/routes/_authenticated/errors/$error.tsx b/web/src/routes/_authenticated/errors/$error.tsx
+index 2f6ef8a..c0211e6 100644
+--- a/web/src/routes/_authenticated/errors/$error.tsx
++++ b/web/src/routes/_authenticated/errors/$error.tsx
+@@ -36,7 +36,10 @@ export const Route = createFileRoute('/_authenticated/errors/$error')({
+ function RouteComponent() {
+   const { error } = Route.useParams()
+ 
+-  const errorMap: Record<string, React.ComponentType> = {
++  const errorMap: Record<
++    string,
++    React.ComponentType<{ embedded?: boolean }>
++  > = {
+     unauthorized: UnauthorisedError,
+     forbidden: ForbiddenError,
+     'not-found': NotFoundError,
+@@ -56,7 +59,7 @@ function RouteComponent() {
+         </div>
+       </Header>
+       <div className='flex-1 [&>div]:h-full'>
+-        <ErrorComponent />
++        <ErrorComponent embedded />
+       </div>
+     </>
+   )
 diff --git a/web/src/routes/_authenticated/keys/index.tsx b/web/src/routes/_authenticated/keys/index.tsx
 index 14d885c..86cfef4 100644
 --- a/web/src/routes/_authenticated/keys/index.tsx
@@ -3109,12 +4048,14 @@ index 6feec0e..b18743b 100644
  const walletSearchSchema = z.object({
    show_history: z.boolean().optional(),
 diff --git a/web/src/styles/index.css b/web/src/styles/index.css
-index 9d719e2..e447317 100644
+index 9d719e2..bd6ccff 100644
 --- a/web/src/styles/index.css
 +++ b/web/src/styles/index.css
-@@ -28,6 +28,9 @@ For commercial licensing, please contact support@quantumnous.com
+@@ -27,7 +27,11 @@ For commercial licensing, please contact support@quantumnous.com
+  * with no FOUT once the variable is fetched. */
  @import '@fontsource-variable/lora';
  
++@import './layout-breakpoints.css';
  @import './theme.css';
 +/* Skins first, then color presets, then explicit radius/scale overrides —
 +   see the cascade note at the top of theme-skins.css. */
@@ -3122,6 +4063,23 @@ index 9d719e2..e447317 100644
  @import './theme-presets.css';
  
  @layer base {
+diff --git a/web/src/styles/layout-breakpoints.css b/web/src/styles/layout-breakpoints.css
+new file mode 100644
+index 0000000..c87a9c4
+--- /dev/null
++++ b/web/src/styles/layout-breakpoints.css
+@@ -0,0 +1,11 @@
++/* Shared layout policy: phone < 768px; tablet and desktop >= 768px.
++ * Keep 48rem (default CSS initial font size: 16px) aligned with
++ * DESKTOP_MIN_WIDTH in hooks/use-layout-viewport.ts.
++ * md and lg intentionally share the desktop boundary. Leave sm, xl, 2xl
++ * and container-query breakpoints unchanged: wide layouts may still scale.
++ * Only responsive activation changes; no theme tokens or visuals change.
++ */
++@theme {
++  --breakpoint-md: 48rem;
++  --breakpoint-lg: 48rem;
++}
 diff --git a/web/src/styles/theme-skins.css b/web/src/styles/theme-skins.css
 new file mode 100644
 index 0000000..7cc9123
