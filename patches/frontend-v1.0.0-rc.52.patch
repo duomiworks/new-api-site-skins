@@ -1,0 +1,1384 @@
+diff --git a/web/src/components/config-drawer.tsx b/web/src/components/config-drawer.tsx
+index bd978eb..f3d8a15 100644
+--- a/web/src/components/config-drawer.tsx
++++ b/web/src/components/config-drawer.tsx
+@@ -52,14 +52,17 @@ import { useDirection } from '@/context/direction-provider'
+ import { type Collapsible, useLayout } from '@/context/layout-provider'
+ import { useThemeCustomization } from '@/context/theme-customization-provider'
+ import { useTheme } from '@/context/theme-provider'
++import { SITE_SOURCE_URL } from '@/lib/site-source'
+ import {
+   type ContentLayout,
+   resolveThemeFont,
+   THEME_PRESETS,
++  THEME_SKINS,
+   type ThemeFont,
+   type ThemePreset,
+   type ThemeRadius,
+   type ThemeScale,
++  type ThemeSkin,
+ } from '@/lib/theme-customization'
+ import { cn } from '@/lib/utils'
+ 
+@@ -67,7 +70,18 @@ import { useSidebar } from './ui/sidebar'
+ 
+ const Item = RadioPrimitive.Root
+ 
+-export function ConfigDrawer() {
++/**
++ * Theme drawer.
++ *
++ * The palette trigger in the header is desktop-only (there is no room for it
++ * on a phone), so on small screens the profile menu opens this drawer instead
++ * by driving `open` / `onOpenChange`. Rendered without props it keeps the
++ * original self-contained behavior.
++ */
++export function ConfigDrawer(props: {
++  open?: boolean
++  onOpenChange?: (open: boolean) => void
++}) {
+   const { t } = useTranslation()
+   const { setOpen } = useSidebar()
+   const { resetDir } = useDirection()
+@@ -84,7 +98,7 @@ export function ConfigDrawer() {
+   }
+ 
+   return (
+-    <Sheet>
++    <Sheet open={props.open} onOpenChange={props.onOpenChange}>
+       <SheetTrigger
+         render={
+           <Button
+@@ -106,11 +120,16 @@ export function ConfigDrawer() {
+           </SheetDescription>
+         </SheetHeader>
+         <div className={sideDrawerFormClassName()}>
++          <ZoneLabel title={t('Style')} />
++          <SkinConfig />
++          <ZoneLabel title={t('Colors')} />
+           <ThemeConfig />
+           <PresetConfig />
++          <ZoneLabel title={t('Typography')} />
+           <FontConfig />
+           <RadiusConfig />
+           <ScaleConfig />
++          <ZoneLabel title={t('Layout')} />
+           <SidebarConfig />
+           <LayoutConfig />
+           <ContentLayoutConfig />
+@@ -124,6 +143,15 @@ export function ConfigDrawer() {
+           >
+             {t('Reset')}
+           </Button>
++          <a
++            href={SITE_SOURCE_URL}
++            target='_blank'
++            rel='noopener noreferrer'
++            data-testid='site-source-link'
++            className='text-muted-foreground hover:text-foreground text-center text-xs underline-offset-2 transition-colors hover:underline'
++          >
++            {t('Frontend source code (AGPL-3.0)')}
++          </a>
+         </SheetFooter>
+       </SheetContent>
+     </Sheet>
+@@ -159,6 +187,148 @@ function SectionTitle(props: {
+   )
+ }
+ 
++/**
++ * Divider that groups the drawer's sections into four zones (style, colors,
++ * typography, layout). Purely visual — it adds no new preference.
++ */
++function ZoneLabel(props: { title: string; className?: string }) {
++  return (
++    <div
++      className={cn(
++        'text-muted-foreground/70 flex items-center gap-3 text-[11px] font-medium tracking-wider uppercase',
++        'first:mt-0',
++        props.className
++      )}
++    >
++      {props.title}
++      <span className='bg-border h-px flex-1' aria-hidden='true' />
++    </div>
++  )
++}
++
++/**
++ * Preview swatches for each interface skin. These mirror the skin's own
++ * geometry (radius, border weight, elevation) rather than its palette, since
++ * the palette is owned by the color preset.
++ */
++const SKIN_PREVIEWS: Record<
++  ThemeSkin,
++  { sidebar: string; surface: string; bar: string; radius: string; border: string }
++> = {
++  official: {
++    sidebar: 'oklch(0.86 0.06 250)',
++    surface: 'oklch(0.97 0.012 250)',
++    bar: 'oklch(0.692 0.141 243.716)',
++    radius: '0.35rem',
++    border: '1px solid oklch(0.88 0.03 250)',
++  },
++  mono: {
++    sidebar: 'oklch(0.145 0 0)',
++    surface: 'oklch(1 0 0)',
++    bar: 'oklch(0.145 0 0)',
++    radius: '0',
++    border: '1.5px solid oklch(0.145 0 0)',
++  },
++  aurora: {
++    sidebar: 'linear-gradient(160deg, oklch(0.52 0.22 290), oklch(0.72 0.15 205))',
++    surface: 'linear-gradient(150deg, oklch(0.92 0.06 290), oklch(0.93 0.05 205))',
++    bar: 'linear-gradient(90deg, oklch(0.62 0.2 290), oklch(0.75 0.14 205))',
++    radius: '0.6rem',
++    border: 'none',
++  },
++  paper: {
++    sidebar: 'oklch(0.92 0.025 80)',
++    surface: 'oklch(0.985 0.01 85)',
++    bar: 'oklch(0.52 0.07 60)',
++    radius: '0.15rem',
++    border: '1px solid oklch(0.88 0.018 78)',
++  },
++}
++
++function SkinConfig() {
++  const { t } = useTranslation()
++  const { defaults, customization, setSkin } = useThemeCustomization()
++  return (
++    <div>
++      <SectionTitle
++        title={t('Interface skin')}
++        showReset={customization.skin !== defaults.skin}
++        onReset={() => setSkin(defaults.skin)}
++      />
++      <Radio
++        value={customization.skin}
++        onValueChange={(v) => setSkin(v as ThemeSkin)}
++        className='grid w-full grid-cols-4 gap-3'
++        aria-label={t('Select interface skin')}
++      >
++        {THEME_SKINS.map((skin) => {
++          const preview = SKIN_PREVIEWS[skin.value]
++          return (
++            <Item
++              key={skin.value}
++              value={skin.value}
++              className='group flex flex-col items-stretch outline-none'
++              aria-label={t(`skin.${skin.value}`)}
++            >
++              <div
++                // 不要 overflow-hidden：右上角的选中勾是负偏移定位的，会被裁掉。
++                // 缩略图自身在 inset 里并带圆角，不会溢出卡片边框。
++                className={cn(
++                  'ring-border relative h-12 rounded-md ring-[1px] transition',
++                  'group-data-checked:ring-primary group-data-checked:shadow-md',
++                  'group-focus-visible:ring-2',
++                  'group-hover:ring-primary/60'
++                )}
++              >
++                <div
++                  aria-hidden='true'
++                  className='absolute inset-1.5 flex gap-1'
++                  style={{ background: 'transparent' }}
++                >
++                  <span
++                    className='block w-[28%]'
++                    style={{
++                      background: preview.sidebar,
++                      borderRadius: preview.radius,
++                    }}
++                  />
++                  <span className='flex flex-1 flex-col gap-1'>
++                    <span
++                      className='block h-1.5'
++                      style={{
++                        background: preview.bar,
++                        borderRadius: preview.radius,
++                      }}
++                    />
++                    <span
++                      className='block flex-1'
++                      style={{
++                        background: preview.surface,
++                        borderRadius: preview.radius,
++                        border: preview.border,
++                      }}
++                    />
++                  </span>
++                </div>
++                <CircleCheck
++                  className={cn(
++                    'fill-primary absolute top-0 right-0 z-10 size-5 translate-x-1/2 -translate-y-1/2 stroke-white',
++                    'group-data-unchecked:hidden'
++                  )}
++                  aria-hidden='true'
++                />
++              </div>
++              <div className='mt-1.5 truncate text-center text-xs'>
++                {t(`skin.${skin.value}`)}
++              </div>
++            </Item>
++          )
++        })}
++      </Radio>
++    </div>
++  )
++}
++
+ function RadioGroupItem(props: {
+   item: {
+     value: string
+@@ -218,7 +388,7 @@ function ThemeConfig() {
+   return (
+     <div>
+       <SectionTitle
+-        title={t('Theme')}
++        title={t('Appearance')}
+         showReset={theme !== defaultTheme}
+         onReset={() => setTheme(defaultTheme)}
+       />
+@@ -323,7 +493,11 @@ const FONT_OPTIONS: {
+ function FontConfig() {
+   const { t } = useTranslation()
+   const { defaults, customization, setFont } = useThemeCustomization()
+-  const autoFont = resolveThemeFont('default', customization.preset)
++  const autoFont = resolveThemeFont(
++    'default',
++    customization.preset,
++    customization.skin
++  )
+   const autoFontFamily =
+     autoFont === 'serif' ? 'var(--font-serif)' : 'sans-serif'
+   return (
+diff --git a/web/src/components/layout/components/app-header.tsx b/web/src/components/layout/components/app-header.tsx
+index d63e678..949d4ed 100644
+--- a/web/src/components/layout/components/app-header.tsx
++++ b/web/src/components/layout/components/app-header.tsx
+@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
++import { useState } from 'react'
++
+ import { ConfigDrawer } from '@/components/config-drawer'
+ import { LanguageSwitcher } from '@/components/language-switcher'
+ import { NotificationPopover } from '@/components/notification-popover'
+@@ -111,6 +113,10 @@ export function AppHeader({
+   // Notifications hook
+   const notifications = useNotifications()
+ 
++  // The header's palette trigger is hidden on phones, so the profile menu
++  // drives the same drawer there.
++  const [themeDrawerOpen, setThemeDrawerOpen] = useState(false)
++
+   return (
+     <Header>
+       <div className='@container/system-brand flex min-w-0 flex-1 items-center gap-1'>
+@@ -145,8 +151,19 @@ export function AppHeader({
+             />
+           )}
+           <LanguageSwitcher />
+-          {showConfigDrawer && <ConfigDrawer />}
+-          {showProfileDropdown && <ProfileDropdown />}
++          {showConfigDrawer && (
++            <ConfigDrawer
++              open={themeDrawerOpen}
++              onOpenChange={setThemeDrawerOpen}
++            />
++          )}
++          {showProfileDropdown && (
++            <ProfileDropdown
++              onOpenThemeSettings={
++                showConfigDrawer ? () => setThemeDrawerOpen(true) : undefined
++              }
++            />
++          )}
+         </div>
+       )}
+     </Header>
+diff --git a/web/src/components/layout/components/footer.tsx b/web/src/components/layout/components/footer.tsx
+index 438fc6c..180da6d 100644
+--- a/web/src/components/layout/components/footer.tsx
++++ b/web/src/components/layout/components/footer.tsx
+@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
+ 
+ import { useStatus } from '@/hooks/use-status'
+ import { useSystemConfig } from '@/hooks/use-system-config'
++import { SITE_SOURCE_URL } from '@/lib/site-source'
+ import { cn } from '@/lib/utils'
+ 
+ interface FooterLink {
+@@ -136,7 +137,16 @@ function ProjectAttribution(props: { currentYear: number; inline?: boolean }) {
+       >
+         {t('New API')}
+       </a>
+-      . {t(NEW_API_FOOTER_ATTRIBUTION_KEY)}
++      . {t(NEW_API_FOOTER_ATTRIBUTION_KEY)}{' '}
++      <a
++        href={SITE_SOURCE_URL}
++        target='_blank'
++        rel='noopener noreferrer'
++        data-testid='site-source-link'
++        className='text-foreground/70 hover:text-foreground font-medium underline-offset-2 transition-colors hover:underline'
++      >
++        {t('Source code')}
++      </a>
+     </span>
+   )
+   if (props.inline) {
+diff --git a/web/src/components/profile-dropdown.tsx b/web/src/components/profile-dropdown.tsx
+index 1e9f22c..5f3b36e 100644
+--- a/web/src/components/profile-dropdown.tsx
++++ b/web/src/components/profile-dropdown.tsx
+@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { useNavigate } from '@tanstack/react-router'
+-import { User, Wallet, LogOut, Settings, ShieldCheck } from 'lucide-react'
++import { User, Wallet, LogOut, Palette, Settings, ShieldCheck } from 'lucide-react'
+ import { useMemo } from 'react'
+ import { useTranslation } from 'react-i18next'
+ 
+@@ -40,7 +40,13 @@ import { useAuthStore } from '@/stores/auth-store'
+ 
+ const avatarFallbackClassName = 'font-semibold text-white'
+ 
+-export function ProfileDropdown() {
++export function ProfileDropdown(props: {
++  /**
++   * Opens the theme drawer. Provided by the header so phones, where the
++   * palette trigger is hidden, still have a way into the appearance settings.
++   */
++  onOpenThemeSettings?: () => void
++}) {
+   const { t } = useTranslation()
+   const navigate = useNavigate()
+   const [open, setOpen] = useDialogState()
+@@ -103,6 +109,15 @@ export function ProfileDropdown() {
+ 
+           <DropdownMenuSeparator />
+ 
++          {props.onOpenThemeSettings && (
++            <DropdownMenuItem
++              className='md:hidden'
++              onClick={props.onOpenThemeSettings}
++            >
++              <Palette />
++              {t('Theme Settings')}
++            </DropdownMenuItem>
++          )}
+           <DropdownMenuItem onClick={() => navigate({ to: '/profile' })}>
+             <User className='size-4' />
+             {t('Profile')}
+diff --git a/web/src/context/__tests__/theme-preferences.test.tsx b/web/src/context/__tests__/theme-preferences.test.tsx
+index 4e6d05e..a430f43 100644
+--- a/web/src/context/__tests__/theme-preferences.test.tsx
++++ b/web/src/context/__tests__/theme-preferences.test.tsx
+@@ -29,6 +29,7 @@ import { initializeFrontendCache } from '@/lib/frontend-cache'
+ 
+ const savedPreferences = {
+   'newapi:theme:v1:mode': 'dark',
++  'newapi:theme:v1:skin': 'mono',
+   'newapi:theme:v1:preset': 'rose-garden',
+   'newapi:theme:v1:font': 'serif',
+   'newapi:theme:v1:radius': 'lg',
+@@ -58,10 +59,20 @@ function ThemeControls() {
+       <button type='button' onClick={() => customization.setPreset('default')}>
+         Default preset
+       </button>
++      <button type='button' onClick={() => customization.setSkin('mono')}>
++        Mono skin
++      </button>
++      <button type='button' onClick={() => customization.setSkin('paper')}>
++        Paper skin
++      </button>
++      <button type='button' onClick={() => customization.setSkin('official')}>
++        Official skin
++      </button>
+       <button
+         type='button'
+         onClick={() => {
+           theme.setTheme('dark')
++          customization.setSkin('mono')
+           customization.setPreset('rose-garden')
+           customization.setFont('serif')
+           customization.setRadius('lg')
+@@ -125,6 +136,7 @@ describe('theme preference persistence', () => {
+ 
+     expect(screen.getByLabelText('Theme mode')).toHaveTextContent('system')
+     expect(document.documentElement).toHaveClass('light')
++    expect(document.body).not.toHaveAttribute('data-theme-skin')
+     expect(document.body).not.toHaveAttribute('data-theme-preset')
+     expect(document.body).toHaveAttribute('data-theme-font', 'system')
+     expect(document.body).not.toHaveAttribute('data-theme-radius')
+@@ -142,6 +154,7 @@ describe('theme preference persistence', () => {
+ 
+     expect(screen.getByLabelText('Theme mode')).toHaveTextContent('dark')
+     expect(document.documentElement).toHaveClass('dark')
++    expect(document.body).toHaveAttribute('data-theme-skin', 'mono')
+     expect(document.body).toHaveAttribute('data-theme-preset', 'rose-garden')
+     expect(document.body).toHaveAttribute('data-theme-font', 'serif')
+     expect(document.body).toHaveAttribute('data-theme-radius', 'lg')
+@@ -299,3 +312,58 @@ describe('theme font selection', () => {
+     expect(localStorage.getItem('newapi:theme:v1:font')).toBeNull()
+   })
+ })
++
++describe('interface skin', () => {
++  it('applies, persists and resets the skin attribute', async () => {
++    const user = userEvent.setup()
++    const first = render(<ThemeFixture />)
++
++    expect(document.body).not.toHaveAttribute('data-theme-skin')
++
++    await user.click(screen.getByRole('button', { name: 'Mono skin' }))
++    expect(document.body).toHaveAttribute('data-theme-skin', 'mono')
++    expect(localStorage.getItem('newapi:theme:v1:skin')).toBe('mono')
++
++    first.unmount()
++    render(<ThemeFixture />)
++    expect(document.body).toHaveAttribute('data-theme-skin', 'mono')
++
++    await user.click(screen.getByRole('button', { name: 'Official skin' }))
++    expect(document.body).not.toHaveAttribute('data-theme-skin')
++    expect(localStorage.getItem('newapi:theme:v1:skin')).toBeNull()
++  })
++
++  it('falls back to the official skin when storage holds an unknown value', () => {
++    localStorage.setItem('newapi:theme:v1:skin', 'not-a-skin')
++
++    render(<ThemeFixture />)
++
++    expect(document.body).not.toHaveAttribute('data-theme-skin')
++  })
++
++  it('keeps skin, preset and radius independent of each other', async () => {
++    const user = userEvent.setup()
++    render(<ThemeFixture />)
++
++    await user.click(screen.getByRole('button', { name: 'Mono skin' }))
++    await user.click(screen.getByRole('button', { name: 'Anthropic preset' }))
++
++    expect(document.body).toHaveAttribute('data-theme-skin', 'mono')
++    expect(document.body).toHaveAttribute('data-theme-preset', 'anthropic')
++  })
++
++  it('resolves the Auto font from the skin when the preset has no opinion', async () => {
++    const user = userEvent.setup()
++    render(<ThemeFixture />)
++
++    await user.click(screen.getByRole('button', { name: 'Paper skin' }))
++    expect(document.body).toHaveAttribute('data-theme-font', 'serif')
++
++    await user.click(screen.getByRole('button', { name: 'Sans font' }))
++    expect(document.body).toHaveAttribute('data-theme-font', 'sans')
++
++    await user.click(screen.getByRole('button', { name: 'Auto font' }))
++    await user.click(screen.getByRole('button', { name: 'Official skin' }))
++    expect(document.body).toHaveAttribute('data-theme-font', 'system')
++  })
++})
+diff --git a/web/src/context/theme-customization-provider.tsx b/web/src/context/theme-customization-provider.tsx
+index 2d8e4ee..011d509 100644
+--- a/web/src/context/theme-customization-provider.tsx
++++ b/web/src/context/theme-customization-provider.tsx
+@@ -34,11 +34,13 @@ import {
+   THEME_PRESET_VALUES,
+   THEME_RADIUS_VALUES,
+   THEME_SCALE_VALUES,
++  THEME_SKIN_VALUES,
+   type ThemeCustomization,
+   type ThemeFont,
+   type ThemePreset,
+   type ThemeRadius,
+   type ThemeScale,
++  type ThemeSkin,
+ } from '@/lib/theme-customization'
+ import {
+   readThemePreference,
+@@ -60,6 +62,7 @@ function applyAttribute(name: string, value: string | null) {
+ type ThemeCustomizationContextType = {
+   defaults: ThemeCustomization
+   customization: ThemeCustomization
++  setSkin: (skin: ThemeSkin) => void
+   setPreset: (preset: ThemePreset) => void
+   setFont: (font: ThemeFont) => void
+   setRadius: (radius: ThemeRadius) => void
+@@ -75,6 +78,7 @@ type ThemeCustomizationContextType = {
+ const FALLBACK_CONTEXT: ThemeCustomizationContextType = {
+   defaults: DEFAULT_THEME_CUSTOMIZATION,
+   customization: DEFAULT_THEME_CUSTOMIZATION,
++  setSkin: () => {},
+   setPreset: () => {},
+   setFont: () => {},
+   setRadius: () => {},
+@@ -89,6 +93,13 @@ const ThemeCustomizationContext =
+ export function ThemeCustomizationProvider(props: {
+   children: React.ReactNode
+ }) {
++  const [skin, _setSkin] = useState<ThemeSkin>(() =>
++    readThemePreference<ThemeSkin>(
++      THEME_STORAGE_KEYS.skin,
++      THEME_SKIN_VALUES,
++      DEFAULT_THEME_CUSTOMIZATION.skin
++    )
++  )
+   const [preset, _setPreset] = useState<ThemePreset>(() =>
+     readThemePreference<ThemePreset>(
+       THEME_STORAGE_KEYS.preset,
+@@ -125,8 +136,15 @@ export function ThemeCustomizationProvider(props: {
+     )
+   )
+ 
+-  // Mirror state to the <body> via data-* attributes so theme-presets.css can
+-  // override CSS variables at the right cascade layer.
++  // Mirror state to the <body> via data-* attributes so theme-skins.css and
++  // theme-presets.css can override CSS variables at the right cascade layer.
++  useEffect(() => {
++    applyAttribute(
++      'data-theme-skin',
++      skin === DEFAULT_THEME_CUSTOMIZATION.skin ? null : skin
++    )
++  }, [skin])
++
+   useEffect(() => {
+     applyAttribute(
+       'data-theme-preset',
+@@ -137,8 +155,8 @@ export function ThemeCustomizationProvider(props: {
+   // Resolve Auto into the preset font or the browser's sans-serif while
+   // keeping an explicit Sans choice distinct from that browser fallback.
+   useEffect(() => {
+-    applyAttribute('data-theme-font', resolveThemeFont(font, preset))
+-  }, [font, preset])
++    applyAttribute('data-theme-font', resolveThemeFont(font, preset, skin))
++  }, [font, preset, skin])
+ 
+   useEffect(() => {
+     applyAttribute(
+@@ -158,6 +176,14 @@ export function ThemeCustomizationProvider(props: {
+     applyAttribute('data-theme-content-layout', contentLayout)
+   }, [contentLayout])
+ 
++  const setSkin = useCallback((value: ThemeSkin) => {
++    _setSkin(value)
++    writeThemePreference(
++      THEME_STORAGE_KEYS.skin,
++      value === DEFAULT_THEME_CUSTOMIZATION.skin ? null : value
++    )
++  }, [])
++
+   const setPreset = useCallback((value: ThemePreset) => {
+     _setPreset(value)
+     writeThemePreference(
+@@ -199,17 +225,19 @@ export function ThemeCustomizationProvider(props: {
+   }, [])
+ 
+   const resetCustomization = useCallback(() => {
++    setSkin(DEFAULT_THEME_CUSTOMIZATION.skin)
+     setPreset(DEFAULT_THEME_CUSTOMIZATION.preset)
+     setFont(DEFAULT_THEME_CUSTOMIZATION.font)
+     setRadius(DEFAULT_THEME_CUSTOMIZATION.radius)
+     setScale(DEFAULT_THEME_CUSTOMIZATION.scale)
+     setContentLayout(DEFAULT_THEME_CUSTOMIZATION.contentLayout)
+-  }, [setPreset, setFont, setRadius, setScale, setContentLayout])
++  }, [setSkin, setPreset, setFont, setRadius, setScale, setContentLayout])
+ 
+   const value = useMemo<ThemeCustomizationContextType>(
+     () => ({
+       defaults: DEFAULT_THEME_CUSTOMIZATION,
+-      customization: { preset, font, radius, scale, contentLayout },
++      customization: { skin, preset, font, radius, scale, contentLayout },
++      setSkin,
+       setPreset,
+       setFont,
+       setRadius,
+@@ -218,11 +246,13 @@ export function ThemeCustomizationProvider(props: {
+       resetCustomization,
+     }),
+     [
++      skin,
+       preset,
+       font,
+       radius,
+       scale,
+       contentLayout,
++      setSkin,
+       setPreset,
+       setFont,
+       setRadius,
+diff --git a/web/src/features/auth/auth-layout.tsx b/web/src/features/auth/auth-layout.tsx
+index ba3a5bf..afd9e92 100644
+--- a/web/src/features/auth/auth-layout.tsx
++++ b/web/src/features/auth/auth-layout.tsx
+@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
+ 
+ import { Skeleton } from '@/components/ui/skeleton'
+ import { useSystemConfig } from '@/hooks/use-system-config'
++import { SITE_SOURCE_URL } from '@/lib/site-source'
+ 
+ type AuthLayoutProps = {
+   children: React.ReactNode
+@@ -56,6 +57,17 @@ export function AuthLayout({ children }: AuthLayoutProps) {
+       <div className='container flex items-center pt-16 sm:pt-0'>
+         <div className='mx-auto flex w-full flex-col justify-center space-y-2 px-4 py-8 sm:w-[480px] sm:p-8'>
+           {children}
++          <p className='pt-6 text-center text-xs'>
++            <a
++              href={SITE_SOURCE_URL}
++              target='_blank'
++              rel='noopener noreferrer'
++              data-testid='site-source-link'
++              className='text-muted-foreground hover:text-foreground underline-offset-2 transition-colors hover:underline'
++            >
++              {t('Frontend source code (AGPL-3.0)')}
++            </a>
++          </p>
+         </div>
+       </div>
+     </div>
+diff --git a/web/src/features/home/components/sections/cta.tsx b/web/src/features/home/components/sections/cta.tsx
+index cffb4ca..0f1da37 100644
+--- a/web/src/features/home/components/sections/cta.tsx
++++ b/web/src/features/home/components/sections/cta.tsx
+@@ -43,8 +43,8 @@ export function CTA(props: CTAProps) {
+         className='absolute inset-0 -z-10 opacity-20 dark:opacity-[0.08]'
+         style={{
+           background: [
+-            'radial-gradient(ellipse 50% 50% at 30% 50%, oklch(0.7 0.15 250 / 70%) 0%, transparent 70%)',
+-            'radial-gradient(ellipse 40% 40% at 70% 40%, oklch(0.65 0.12 200 / 50%) 0%, transparent 70%)',
++            'radial-gradient(ellipse 50% 50% at 30% 50%, var(--brand-glow-1) 0%, transparent 70%)',
++            'radial-gradient(ellipse 40% 40% at 70% 40%, var(--brand-glow-2) 0%, transparent 70%)',
+           ].join(', '),
+         }}
+       />
+@@ -56,7 +56,13 @@ export function CTA(props: CTAProps) {
+         <h2 className='text-2xl leading-tight font-bold tracking-tight md:text-4xl'>
+           {t('Ready to simplify')}
+           <br />
+-          <span className='bg-gradient-to-r from-blue-400 via-violet-400 to-purple-500 bg-clip-text text-transparent'>
++          <span
++            className='bg-clip-text text-transparent'
++            style={{
++              backgroundImage:
++                'linear-gradient(to right, var(--brand-gradient-from), var(--brand-gradient-via), var(--brand-gradient-to))',
++            }}
++          >
+             {t('your AI integration?')}
+           </span>
+         </h2>
+diff --git a/web/src/features/home/components/sections/hero.tsx b/web/src/features/home/components/sections/hero.tsx
+index 4a08151..9b11d62 100644
+--- a/web/src/features/home/components/sections/hero.tsx
++++ b/web/src/features/home/components/sections/hero.tsx
+@@ -87,9 +87,9 @@ export function Hero(props: HeroProps) {
+         className='pointer-events-none absolute inset-0 -z-10 opacity-25 dark:opacity-[0.12]'
+         style={{
+           background: [
+-            'radial-gradient(ellipse 60% 50% at 20% 20%, oklch(0.72 0.18 250 / 80%) 0%, transparent 70%)',
+-            'radial-gradient(ellipse 50% 40% at 80% 15%, oklch(0.65 0.15 200 / 60%) 0%, transparent 70%)',
+-            'radial-gradient(ellipse 40% 35% at 40% 80%, oklch(0.70 0.12 280 / 40%) 0%, transparent 70%)',
++            'radial-gradient(ellipse 60% 50% at 20% 20%, var(--brand-glow-1) 0%, transparent 70%)',
++            'radial-gradient(ellipse 50% 40% at 80% 15%, var(--brand-glow-2) 0%, transparent 70%)',
++            'radial-gradient(ellipse 40% 35% at 40% 80%, var(--brand-glow-3) 0%, transparent 70%)',
+           ].join(', '),
+         }}
+       />
+@@ -104,12 +104,23 @@ export function Hero(props: HeroProps) {
+         <div className='flex flex-col items-start text-left lg:col-span-6'>
+           {/* Top Pill Badge */}
+           <div
+-            className='landing-animate-fade-up mb-5 inline-flex items-center gap-1.5 rounded-full border border-blue-500/20 bg-blue-500/5 px-3 py-1.5 text-[11px] font-medium text-blue-600 opacity-0 shadow-xs dark:border-blue-400/20 dark:bg-blue-400/5 dark:text-blue-400'
+-            style={{ animationDelay: '0ms' }}
++            className='landing-animate-fade-up mb-5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium opacity-0 shadow-xs'
++            style={{
++              animationDelay: '0ms',
++              borderColor: 'color-mix(in oklch, var(--brand-pill) 20%, transparent)',
++              backgroundColor: 'color-mix(in oklch, var(--brand-pill) 5%, transparent)',
++              color: 'var(--brand-pill)',
++            }}
+           >
+             <span className='relative flex size-1.5'>
+-              <span className='absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75' />
+-              <span className='relative inline-flex size-1.5 rounded-full bg-blue-500 dark:bg-blue-400' />
++              <span
++                className='absolute inline-flex h-full w-full animate-ping rounded-full opacity-75'
++                style={{ background: 'var(--brand-gradient-from)' }}
++              />
++              <span
++                className='relative inline-flex size-1.5 rounded-full'
++                style={{ background: 'var(--brand-pill)' }}
++              />
+             </span>
+             <span>{t('AI Application Infrastructure Foundation')}</span>
+           </div>
+@@ -120,7 +131,13 @@ export function Hero(props: HeroProps) {
+           >
+             {t('Unified API Gateway for')}
+             <br />
+-            <span className='bg-gradient-to-r from-blue-400 via-violet-400 to-purple-500 bg-clip-text text-transparent'>
++            <span
++              className='bg-clip-text text-transparent'
++              style={{
++                backgroundImage:
++                  'linear-gradient(to right, var(--brand-gradient-from), var(--brand-gradient-via), var(--brand-gradient-to))',
++              }}
++            >
+               {t('Vast Range of AI Models')}
+             </span>
+           </h1>
+diff --git a/web/src/i18n/locales/en.json b/web/src/i18n/locales/en.json
+index bda09fb..f572ce6 100644
+--- a/web/src/i18n/locales/en.json
++++ b/web/src/i18n/locales/en.json
+@@ -4,6 +4,18 @@
+     "1000": "1000",
+     "10000": "10000",
+     "_copy": "_copy",
++    "Appearance": "Appearance",
++    "Colors": "Colors",
++    "Interface skin": "Interface skin",
++    "Select interface skin": "Select interface skin",
++    "skin.aurora": "Aurora",
++    "skin.mono": "Monochrome",
++    "skin.official": "Official",
++    "skin.paper": "Paper",
++    "Style": "Style",
++    "Typography": "Typography",
++    "Source code": "Source code",
++    "Frontend source code (AGPL-3.0)": "Frontend source code (AGPL-3.0)",
+     "，": ", ",
+     ", and": ", and",
+     "，and ": ", and ",
+diff --git a/web/src/i18n/locales/fr.json b/web/src/i18n/locales/fr.json
+index b452f33..0419eeb 100644
+--- a/web/src/i18n/locales/fr.json
++++ b/web/src/i18n/locales/fr.json
+@@ -4,6 +4,18 @@
+     "1000": "1000",
+     "10000": "10000",
+     "_copy": "_copie",
++    "Appearance": "Apparence (clair / sombre)",
++    "Colors": "Couleurs",
++    "Interface skin": "Style d'interface",
++    "Select interface skin": "Sélectionner le style d'interface",
++    "skin.aurora": "Aurore",
++    "skin.mono": "Monochrome",
++    "skin.official": "Officiel",
++    "skin.paper": "Papier",
++    "Style": "Style",
++    "Typography": "Typographie",
++    "Source code": "Code source",
++    "Frontend source code (AGPL-3.0)": "Code source du frontend (AGPL-3.0)",
+     "，": ", ",
+     ", and": ", et",
+     "，and ": " et ",
+diff --git a/web/src/i18n/locales/ja.json b/web/src/i18n/locales/ja.json
+index 214b02c..8b0bcf0 100644
+--- a/web/src/i18n/locales/ja.json
++++ b/web/src/i18n/locales/ja.json
+@@ -4,6 +4,18 @@
+     "1000": "1000",
+     "10000": "10000",
+     "_copy": "_copy",
++    "Appearance": "外観（ライト / ダーク）",
++    "Colors": "カラー",
++    "Interface skin": "インターフェーススタイル",
++    "Select interface skin": "インターフェーススタイルを選択",
++    "skin.aurora": "オーロラ",
++    "skin.mono": "モノクロ",
++    "skin.official": "公式デフォルト",
++    "skin.paper": "ペーパー",
++    "Style": "スタイル",
++    "Typography": "タイポグラフィ",
++    "Source code": "ソースコード",
++    "Frontend source code (AGPL-3.0)": "フロントエンドのソースコード（AGPL-3.0）",
+     "，": "、",
+     ", and": "、および",
+     "，and ": "、",
+diff --git a/web/src/i18n/locales/ru.json b/web/src/i18n/locales/ru.json
+index 9d98831..02c666a 100644
+--- a/web/src/i18n/locales/ru.json
++++ b/web/src/i18n/locales/ru.json
+@@ -4,6 +4,18 @@
+     "1000": "1000",
+     "10000": "10000",
+     "_copy": "_копировать",
++    "Appearance": "Оформление (светлое / тёмное)",
++    "Colors": "Цвета",
++    "Interface skin": "Стиль интерфейса",
++    "Select interface skin": "Выберите стиль интерфейса",
++    "skin.aurora": "Аврора",
++    "skin.mono": "Монохром",
++    "skin.official": "Официальный",
++    "skin.paper": "Бумага",
++    "Style": "Стиль",
++    "Typography": "Типографика",
++    "Source code": "Исходный код",
++    "Frontend source code (AGPL-3.0)": "Исходный код фронтенда (AGPL-3.0)",
+     "，": ", ",
+     ", and": ", и",
+     "，and ": " и ",
+diff --git a/web/src/i18n/locales/vi.json b/web/src/i18n/locales/vi.json
+index 68498a0..f5b500e 100644
+--- a/web/src/i18n/locales/vi.json
++++ b/web/src/i18n/locales/vi.json
+@@ -4,6 +4,18 @@
+     "1000": "1000",
+     "10000": "10000",
+     "_copy": "_bản sao",
++    "Appearance": "Giao diện (sáng / tối)",
++    "Colors": "Màu sắc",
++    "Interface skin": "Phong cách giao diện",
++    "Select interface skin": "Chọn phong cách giao diện",
++    "skin.aurora": "Cực quang",
++    "skin.mono": "Đơn sắc",
++    "skin.official": "Mặc định chính thức",
++    "skin.paper": "Giấy",
++    "Style": "Phong cách",
++    "Typography": "Kiểu chữ",
++    "Source code": "Mã nguồn",
++    "Frontend source code (AGPL-3.0)": "Mã nguồn giao diện (AGPL-3.0)",
+     "，": ", ",
+     ", and": ", và",
+     "，and ": " và ",
+diff --git a/web/src/i18n/locales/zh-TW.json b/web/src/i18n/locales/zh-TW.json
+index ab7a867..8d892b7 100644
+--- a/web/src/i18n/locales/zh-TW.json
++++ b/web/src/i18n/locales/zh-TW.json
+@@ -4,6 +4,18 @@
+     "1000": "1000",
+     "10000": "10000",
+     "_copy": "_複製",
++    "Appearance": "外觀（明暗）",
++    "Colors": "配色",
++    "Interface skin": "介面風格",
++    "Select interface skin": "選擇介面風格",
++    "skin.aurora": "極光玻璃",
++    "skin.mono": "黑白簡約",
++    "skin.official": "官方預設",
++    "skin.paper": "紙頁",
++    "Style": "風格",
++    "Typography": "排版",
++    "Source code": "原始碼",
++    "Frontend source code (AGPL-3.0)": "本站前端原始碼（AGPL-3.0）",
+     "，": "，",
+     ", and": "，和",
+     "，and ": "，並",
+diff --git a/web/src/i18n/locales/zh.json b/web/src/i18n/locales/zh.json
+index 52369e3..370de90 100644
+--- a/web/src/i18n/locales/zh.json
++++ b/web/src/i18n/locales/zh.json
+@@ -4,6 +4,18 @@
+     "1000": "1000",
+     "10000": "10000",
+     "_copy": "_复制",
++    "Appearance": "外观（明暗）",
++    "Colors": "配色",
++    "Interface skin": "界面风格",
++    "Select interface skin": "选择界面风格",
++    "skin.aurora": "极光玻璃",
++    "skin.mono": "黑白简约",
++    "skin.official": "官方默认",
++    "skin.paper": "纸页",
++    "Style": "风格",
++    "Typography": "排版",
++    "Source code": "源码",
++    "Frontend source code (AGPL-3.0)": "本站前端源码（AGPL-3.0）",
+     "，": "，",
+     ", and": "，和",
+     "，and ": "，并",
+diff --git a/web/src/lib/site-source.ts b/web/src/lib/site-source.ts
+new file mode 100644
+index 0000000..bca9758
+--- /dev/null
++++ b/web/src/lib/site-source.ts
+@@ -0,0 +1,28 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++
++/**
++ * Where users of this modified frontend can obtain its Corresponding Source
++ * (AGPL-3.0 section 13). This build adds the "interface skin" appearance axis
++ * on top of the official release; the link is rendered on the sign-in and
++ * sign-up pages, in the default home page footer and at the bottom of the theme
++ * settings drawer.
++ */
++export const SITE_SOURCE_URL =
++  'https://github.com/duomiworks/new-api-site-skins'
+diff --git a/web/src/lib/theme-color.ts b/web/src/lib/theme-color.ts
+index 4cbaed7..62744cc 100644
+--- a/web/src/lib/theme-color.ts
++++ b/web/src/lib/theme-color.ts
+@@ -45,8 +45,8 @@ export function resolveThemeColor(cssVariable: string): string | undefined {
+ 
+ /**
+  * Track a theme color token. The light/dark class on `<html>` and the theme
+- * preset attribute on `<body>` are applied by provider effects that run after
+- * this hook's, so the color is re-resolved when either attribute changes.
++ * skin / preset attributes on `<body>` are applied by provider effects that run
++ * after this hook's, so the color is re-resolved when any of them changes.
+  */
+ export function useThemeColor(cssVariable: string): string | undefined {
+   const [color, setColor] = useState<string | undefined>()
+@@ -62,7 +62,7 @@ export function useThemeColor(cssVariable: string): string | undefined {
+     })
+     observer.observe(document.body, {
+       attributes: true,
+-      attributeFilter: ['data-theme-preset'],
++      attributeFilter: ['data-theme-skin', 'data-theme-preset'],
+     })
+     return () => observer.disconnect()
+   }, [cssVariable])
+diff --git a/web/src/lib/theme-customization.ts b/web/src/lib/theme-customization.ts
+index 4dada08..8e5394a 100644
+--- a/web/src/lib/theme-customization.ts
++++ b/web/src/lib/theme-customization.ts
+@@ -23,6 +23,24 @@ For commercial licensing, please contact support@quantumnous.com
+  * provider without breaking React Fast Refresh boundaries.
+  */
+ 
++/**
++ * Interface skins — the "shape" axis of the theme.
++ *
++ * A skin only ships structural defaults (radius baseline, border weight,
++ * shadows, header height, motion, font baseline). Colors stay with the color
++ * presets, which cascade AFTER skins in `theme-skins.css` → `theme-presets.css`,
++ * and an explicit radius/scale choice cascades after both. That ordering is
++ * what keeps every skin compatible with every other appearance option.
++ */
++export const THEME_SKINS = [
++  { value: 'official', name: 'Official' },
++  { value: 'mono', name: 'Monochrome' },
++  { value: 'aurora', name: 'Aurora' },
++  { value: 'paper', name: 'Paper' },
++] as const
++
++export type ThemeSkin = (typeof THEME_SKINS)[number]['value']
++
+ export const THEME_PRESETS = [
+   {
+     value: 'default',
+@@ -104,6 +122,7 @@ export type ThemeFont = 'default' | 'sans' | 'serif'
+ export type ResolvedThemeFont = 'system' | Exclude<ThemeFont, 'default'>
+ 
+ export type ThemeCustomization = {
++  skin: ThemeSkin
+   preset: ThemePreset
+   font: ThemeFont
+   radius: ThemeRadius
+@@ -112,6 +131,7 @@ export type ThemeCustomization = {
+ }
+ 
+ export const DEFAULT_THEME_CUSTOMIZATION: ThemeCustomization = {
++  skin: 'official',
+   preset: 'default',
+   font: 'default',
+   radius: 'default',
+@@ -119,6 +139,10 @@ export const DEFAULT_THEME_CUSTOMIZATION: ThemeCustomization = {
+   contentLayout: 'full',
+ }
+ 
++export const THEME_SKIN_VALUES = new Set(
++  THEME_SKINS.map((s) => s.value)
++) as ReadonlySet<ThemeSkin>
++
+ export const THEME_PRESET_VALUES = new Set(
+   THEME_PRESETS.map((p) => p.value)
+ ) as ReadonlySet<ThemePreset>
+@@ -163,6 +187,16 @@ export const PRESET_DEFAULT_FONT: Partial<
+   anthropic: 'serif',
+ }
+ 
++/**
++ * Skin → default font mapping, consulted only when the preset has no opinion.
++ * Precedence for `font: 'default'` is preset → skin → browser sans-serif, so a
++ * preset that ships its own font still wins inside any skin.
++ */
++export const SKIN_DEFAULT_FONT: Partial<Record<ThemeSkin, ResolvedThemeFont>> =
++  {
++    paper: 'serif',
++  }
++
+ /**
+  * Resolve a user font preference + active preset into the concrete font that
+  * should drive the DOM. Pure function so it's safe to call inside both the
+@@ -171,10 +205,11 @@ export const PRESET_DEFAULT_FONT: Partial<
+  */
+ export function resolveThemeFont(
+   font: ThemeFont,
+-  preset: ThemePreset
++  preset: ThemePreset,
++  skin: ThemeSkin = DEFAULT_THEME_CUSTOMIZATION.skin
+ ): ResolvedThemeFont {
+   if (font === 'default') {
+-    return PRESET_DEFAULT_FONT[preset] ?? 'system'
++    return PRESET_DEFAULT_FONT[preset] ?? SKIN_DEFAULT_FONT[skin] ?? 'system'
+   }
+   return font
+ }
+diff --git a/web/src/lib/theme-storage.ts b/web/src/lib/theme-storage.ts
+index 0096a8d..dbb0338 100644
+--- a/web/src/lib/theme-storage.ts
++++ b/web/src/lib/theme-storage.ts
+@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ export const THEME_STORAGE_KEYS = {
+   mode: 'newapi:theme:v1:mode',
++  skin: 'newapi:theme:v1:skin',
+   preset: 'newapi:theme:v1:preset',
+   font: 'newapi:theme:v1:font',
+   radius: 'newapi:theme:v1:radius',
+diff --git a/web/src/styles/index.css b/web/src/styles/index.css
+index 9d719e2..e447317 100644
+--- a/web/src/styles/index.css
++++ b/web/src/styles/index.css
+@@ -28,6 +28,9 @@ For commercial licensing, please contact support@quantumnous.com
+ @import '@fontsource-variable/lora';
+ 
+ @import './theme.css';
++/* Skins first, then color presets, then explicit radius/scale overrides —
++   see the cascade note at the top of theme-skins.css. */
++@import './theme-skins.css';
+ @import './theme-presets.css';
+ 
+ @layer base {
+diff --git a/web/src/styles/theme-skins.css b/web/src/styles/theme-skins.css
+new file mode 100644
+index 0000000..b17ac7d
+--- /dev/null
++++ b/web/src/styles/theme-skins.css
+@@ -0,0 +1,294 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++/*
++ * Interface skins — the "shape" axis of the theme.
++ *
++ * Applied via `<body data-theme-skin="mono">`, alongside the other theme
++ * attributes. A skin ships structural defaults only: radius baseline, border
++ * weight, shadows, header height, motion. Colors remain the job of the color
++ * presets.
++ *
++ * CASCADE ORDER — do not reorder the imports in index.css:
++ *
++ *   theme.css (:root baseline)
++ *     → theme-skins.css      [data-theme-skin]      ← this file
++ *       → theme-presets.css  [data-theme-preset]    (color presets win over skins)
++ *         → [data-theme-radius] / [data-theme-scale] (explicit user choice always wins)
++ *
++ * All three attribute selectors have the same specificity (0,1,0), so source
++ * order alone decides. That is what keeps every skin compatible with every
++ * color preset, radius, density, font and light/dark mode.
++ *
++ * ONE EXCEPTION — shape beats color: several color presets ship their own
++ * `--radius` (rose-garden 1rem, ocean-breeze 0.3rem…). Radius is shape, which
++ * belongs to the skin, so each skin re-declares it through
++ * `body[data-theme-skin='…']:not([data-theme-radius])` — higher specificity
++ * than a preset, but scoped to "the user has not picked a radius yet". The
++ * moment they do, the provider sets `data-theme-radius` and that block stops
++ * matching, so an explicit choice still wins.
++ *
++ * `official` is the default and carries no attribute (the provider removes it),
++ * so it needs no block here — it is simply theme.css untouched.
++ *
++ * LIGHT BLOCKS MUST BE SCOPED TO `:where(html:not(.dark))`. A bare
++ * `[data-theme-skin='…']` has the same specificity as theme.css's `.dark` but
++ * comes later in the cascade, so every variable it declares would leak into
++ * dark mode unless the skin's own `.dark` block happened to redeclare it —
++ * that is how `--sidebar: oklch(1 0 0)` once painted the dark sidebar white.
++ * `:where()` adds no specificity, so the skin still loses to the color presets
++ * exactly as before. Component rules below (shadows, motion) are deliberately
++ * unscoped: they apply in both modes.
++ */
++
++/* ── Monochrome ───────────────────────────────────────────────────────── */
++/* Black-and-white, square, flat. Ported from the former standalone `mono`
++   front end, which hard-coded light mode; here it is a skin with a real dark
++   palette, and every other appearance option still applies on top. */
++:where(html:not(.dark)) [data-theme-skin='mono'] {
++  --app-header-height: 4rem;
++  --primary: oklch(0.145 0 0);
++  --primary-foreground: oklch(1 0 0);
++  --secondary: oklch(0.95 0 0);
++  --secondary-foreground: oklch(0.205 0 0);
++  --accent: oklch(0.96 0 0);
++  --accent-foreground: oklch(0.145 0 0);
++  --ring: oklch(0.145 0 0);
++  --border: oklch(0.87 0 0);
++  --input: oklch(0.87 0 0);
++  --chart-1: oklch(0.2 0 0);
++  --chart-2: oklch(0.38 0 0);
++  --chart-3: oklch(0.55 0 0);
++  --chart-4: oklch(0.7 0 0);
++  --chart-5: oklch(0.83 0 0);
++  --overview-accent-1: oklch(0.2 0 0);
++  --overview-accent-2: oklch(0.45 0 0);
++  --overview-accent-3: oklch(0.68 0 0);
++  --sidebar: oklch(1 0 0);
++  --sidebar-primary: oklch(0.145 0 0);
++  --sidebar-primary-foreground: oklch(1 0 0);
++  --sidebar-accent: oklch(0.96 0 0);
++  --sidebar-accent-foreground: oklch(0.145 0 0);
++  --sidebar-border: oklch(0.87 0 0);
++  --sidebar-ring: oklch(0.145 0 0);
++  --brand-glow-1: oklch(0.45 0 0 / 55%);
++  --brand-glow-2: oklch(0.6 0 0 / 45%);
++  --brand-glow-3: oklch(0.75 0 0 / 35%);
++  --brand-gradient-from: oklch(0.145 0 0);
++  --brand-gradient-via: oklch(0.32 0 0);
++  --brand-gradient-to: oklch(0.5 0 0);
++  --brand-pill: oklch(0.205 0 0);
++}
++.dark [data-theme-skin='mono'] {
++  --primary: oklch(0.985 0 0);
++  --primary-foreground: oklch(0.145 0 0);
++  --secondary: oklch(0.32 0 0);
++  --secondary-foreground: oklch(0.96 0 0);
++  --accent: oklch(0.33 0 0);
++  --accent-foreground: oklch(0.985 0 0);
++  --ring: oklch(0.985 0 0);
++  --border: oklch(1 0 0 / 22%);
++  --input: oklch(1 0 0 / 26%);
++  --chart-1: oklch(0.96 0 0);
++  --chart-2: oklch(0.82 0 0);
++  --chart-3: oklch(0.68 0 0);
++  --chart-4: oklch(0.54 0 0);
++  --chart-5: oklch(0.42 0 0);
++  --overview-accent-1: oklch(0.96 0 0);
++  --overview-accent-2: oklch(0.74 0 0);
++  --overview-accent-3: oklch(0.52 0 0);
++  --sidebar-primary: oklch(0.985 0 0);
++  --sidebar-primary-foreground: oklch(0.145 0 0);
++  --sidebar-accent: oklch(0.33 0 0);
++  --sidebar-accent-foreground: oklch(0.985 0 0);
++  --sidebar-border: oklch(1 0 0 / 22%);
++  --sidebar-ring: oklch(0.985 0 0);
++  --brand-gradient-from: oklch(0.985 0 0);
++  --brand-gradient-via: oklch(0.82 0 0);
++  --brand-gradient-to: oklch(0.65 0 0);
++  --brand-pill: oklch(0.9 0 0);
++}
++/* Flat and square: no elevation, no hover lift, crisper hairlines. */
++[data-theme-skin='mono'] [data-slot='card'],
++[data-theme-skin='mono'] [data-slot='popover-content'],
++[data-theme-skin='mono'] [data-slot='dropdown-menu-content'],
++[data-theme-skin='mono'] [data-slot='sheet-content'],
++[data-theme-skin='mono'] [data-slot='dialog-content'] {
++  box-shadow: none;
++}
++@media (prefers-reduced-motion: no-preference) and (min-width: 641px) {
++  [data-theme-skin='mono'] [data-slot='card']:not([data-card-hover='false']):hover {
++    transform: none;
++    box-shadow: none;
++  }
++}
++[data-theme-skin='mono'] button:not(:disabled):active,
++[data-theme-skin='mono'] [role='button']:not(:disabled):active {
++  transform: none;
++}
++
++/* ── Aurora ───────────────────────────────────────────────────────────── */
++/* Translucent cards over a soft aurora wash, generous rounding. Designed
++   dark-first; the light variant keeps the same geometry with a paler wash. */
++:where(html:not(.dark)) [data-theme-skin='aurora'] {
++  --primary: oklch(0.58 0.2 285);
++  --primary-foreground: oklch(0.99 0 0);
++  --secondary: oklch(0.93 0.04 230);
++  --secondary-foreground: oklch(0.32 0.08 285);
++  --ring: oklch(0.62 0.18 265);
++  --chart-1: oklch(0.62 0.2 285);
++  --chart-2: oklch(0.7 0.15 215);
++  --chart-3: oklch(0.72 0.16 190);
++  --chart-4: oklch(0.66 0.19 330);
++  --chart-5: oklch(0.74 0.14 160);
++  --sidebar-primary: oklch(0.58 0.2 285);
++  --sidebar-ring: oklch(0.62 0.18 265);
++  --skin-wash-1: oklch(0.72 0.16 285 / 18%);
++  --skin-wash-2: oklch(0.78 0.13 200 / 16%);
++  --brand-glow-1: oklch(0.62 0.22 290 / 75%);
++  --brand-glow-2: oklch(0.72 0.16 200 / 60%);
++  --brand-glow-3: oklch(0.66 0.19 330 / 45%);
++  --brand-gradient-from: oklch(0.68 0.19 290);
++  --brand-gradient-via: oklch(0.72 0.15 240);
++  --brand-gradient-to: oklch(0.76 0.14 195);
++  --brand-pill: oklch(0.58 0.2 285);
++}
++.dark [data-theme-skin='aurora'] {
++  --background: oklch(0.21 0.02 275);
++  --card: oklch(0.27 0.025 275 / 72%);
++  --popover: oklch(0.29 0.025 275);
++  --primary: oklch(0.72 0.17 290);
++  --primary-foreground: oklch(0.16 0.02 275);
++  --secondary: oklch(0.34 0.04 265);
++  --secondary-foreground: oklch(0.95 0.01 275);
++  --border: oklch(1 0 0 / 14%);
++  --input: oklch(1 0 0 / 18%);
++  --sidebar: oklch(0.23 0.025 278 / 80%);
++  --sidebar-border: oklch(1 0 0 / 12%);
++  --skin-wash-1: oklch(0.6 0.22 290 / 30%);
++  --skin-wash-2: oklch(0.65 0.18 205 / 26%);
++  --brand-pill: oklch(0.78 0.15 290);
++}
++/* The wash lives on <body> so it sits behind the whole shell, including the
++   sidebar, and never interferes with scroll containers. */
++body[data-theme-skin='aurora'] {
++  background-image:
++    radial-gradient(60rem 40rem at 85% -10%, var(--skin-wash-1), transparent 65%),
++    radial-gradient(50rem 36rem at -10% 110%, var(--skin-wash-2), transparent 62%);
++  background-attachment: fixed;
++}
++[data-theme-skin='aurora'] [data-slot='card'],
++[data-theme-skin='aurora'] [data-slot='sidebar-container'] {
++  backdrop-filter: blur(14px) saturate(140%);
++}
++
++/* ── Paper ────────────────────────────────────────────────────────────── */
++/* Warm paper canvas, serif headings (see SKIN_DEFAULT_FONT), hairline rules,
++   zero elevation. Reads like a printed report. */
++:where(html:not(.dark)) [data-theme-skin='paper'] {
++  --background: oklch(0.975 0.012 85);
++  --foreground: oklch(0.26 0.02 60);
++  --card: oklch(0.99 0.008 85);
++  --card-foreground: oklch(0.26 0.02 60);
++  --popover: oklch(0.99 0.008 85);
++  --popover-foreground: oklch(0.26 0.02 60);
++  --primary: oklch(0.42 0.06 55);
++  --primary-foreground: oklch(0.98 0.01 85);
++  --secondary: oklch(0.93 0.018 80);
++  --secondary-foreground: oklch(0.34 0.03 60);
++  --muted: oklch(0.94 0.014 82);
++  --muted-foreground: oklch(0.48 0.02 62);
++  --accent: oklch(0.92 0.025 75);
++  --accent-foreground: oklch(0.3 0.03 58);
++  --border: oklch(0.88 0.018 78);
++  --input: oklch(0.88 0.018 78);
++  --ring: oklch(0.42 0.06 55);
++  --chart-1: oklch(0.45 0.08 55);
++  --chart-2: oklch(0.55 0.07 95);
++  --chart-3: oklch(0.52 0.06 160);
++  --chart-4: oklch(0.5 0.08 25);
++  --chart-5: oklch(0.58 0.05 250);
++  --sidebar: oklch(0.955 0.016 82);
++  --sidebar-foreground: oklch(0.28 0.02 60);
++  --sidebar-primary: oklch(0.42 0.06 55);
++  --sidebar-primary-foreground: oklch(0.98 0.01 85);
++  --sidebar-accent: oklch(0.92 0.025 75);
++  --sidebar-accent-foreground: oklch(0.3 0.03 58);
++  --sidebar-border: oklch(0.88 0.018 78);
++  --sidebar-ring: oklch(0.42 0.06 55);
++  --brand-glow-1: oklch(0.72 0.09 70 / 55%);
++  --brand-glow-2: oklch(0.68 0.07 120 / 40%);
++  --brand-glow-3: oklch(0.7 0.08 30 / 35%);
++  --brand-gradient-from: oklch(0.42 0.07 55);
++  --brand-gradient-via: oklch(0.5 0.08 35);
++  --brand-gradient-to: oklch(0.56 0.07 95);
++  --brand-pill: oklch(0.44 0.06 55);
++}
++.dark [data-theme-skin='paper'] {
++  --background: oklch(0.21 0.012 70);
++  --foreground: oklch(0.93 0.012 85);
++  --card: oklch(0.25 0.012 70);
++  --card-foreground: oklch(0.93 0.012 85);
++  --popover: oklch(0.27 0.012 70);
++  --popover-foreground: oklch(0.93 0.012 85);
++  --primary: oklch(0.82 0.07 80);
++  --primary-foreground: oklch(0.22 0.015 70);
++  --secondary: oklch(0.32 0.015 70);
++  --secondary-foreground: oklch(0.92 0.012 85);
++  --muted: oklch(0.29 0.012 70);
++  --muted-foreground: oklch(0.76 0.012 80);
++  --accent: oklch(0.33 0.02 72);
++  --accent-foreground: oklch(0.94 0.012 85);
++  --border: oklch(1 0 0 / 13%);
++  --input: oklch(1 0 0 / 17%);
++  --ring: oklch(0.82 0.07 80);
++  --chart-1: oklch(0.82 0.08 80);
++  --chart-2: oklch(0.74 0.08 50);
++  --chart-3: oklch(0.7 0.07 120);
++  --chart-4: oklch(0.72 0.09 25);
++  --chart-5: oklch(0.68 0.06 250);
++  --sidebar: oklch(0.23 0.012 70);
++  --sidebar-foreground: oklch(0.92 0.012 85);
++  --sidebar-primary: oklch(0.82 0.07 80);
++  --sidebar-primary-foreground: oklch(0.22 0.015 70);
++  --sidebar-accent: oklch(0.33 0.02 72);
++  --sidebar-accent-foreground: oklch(0.94 0.012 85);
++  --sidebar-border: oklch(1 0 0 / 13%);
++  --sidebar-ring: oklch(0.82 0.07 80);
++  --brand-gradient-from: oklch(0.86 0.08 85);
++  --brand-gradient-via: oklch(0.8 0.08 55);
++  --brand-gradient-to: oklch(0.75 0.07 110);
++  --brand-pill: oklch(0.82 0.07 80);
++}
++[data-theme-skin='paper'] [data-slot='card'] {
++  box-shadow: none;
++}
++
++/* ── Shape baselines ──────────────────────────────────────────────────── */
++/* Declared last and with `body` + `:not([data-theme-radius])` so a skin's
++   geometry survives a color preset that ships its own radius, while an
++   explicit radius chosen in the theme drawer still overrides everything. */
++body[data-theme-skin='mono']:not([data-theme-radius]) {
++  --radius: 0px;
++}
++body[data-theme-skin='aurora']:not([data-theme-radius]) {
++  --radius: 1.25rem;
++}
++body[data-theme-skin='paper']:not([data-theme-radius]) {
++  --radius: 0.25rem;
++}
+diff --git a/web/src/styles/theme.css b/web/src/styles/theme.css
+index 8966c4f..7971cf5 100644
+--- a/web/src/styles/theme.css
++++ b/web/src/styles/theme.css
+@@ -135,6 +135,16 @@ For commercial licensing, please contact support@quantumnous.com
+   --chart-3: oklch(0.7 0.12 280);
+   --chart-4: oklch(0.68 0.19 325);
+   --chart-5: oklch(0.68 0.16 155);
++  /* Landing-page brand accents. Extracted from hero/CTA so interface skins can
++     restyle the marketing surfaces too; the values below reproduce the
++     original hard-coded gradients. */
++  --brand-glow-1: oklch(0.72 0.18 250 / 80%);
++  --brand-glow-2: oklch(0.65 0.15 200 / 60%);
++  --brand-glow-3: oklch(0.7 0.12 280 / 40%);
++  --brand-gradient-from: oklch(0.707 0.165 254);
++  --brand-gradient-via: oklch(0.702 0.183 293);
++  --brand-gradient-to: oklch(0.627 0.265 303);
++  --brand-pill: oklch(0.623 0.214 259);
+   --overview-accent-1: oklch(0.72 0.18 250);
+   --overview-accent-2: oklch(0.65 0.15 200);
+   --overview-accent-3: oklch(0.7 0.12 280);
