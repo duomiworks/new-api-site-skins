@@ -3,9 +3,7 @@
 在官方 [QuantumNous/new-api](https://github.com/QuantumNous/new-api) 前端上增加「界面风格」外观参数轴的修改版前端，
 以及复现构建所需的全部材料。本仓库是该修改版按 **AGPL-3.0 第 13 条**向网络用户提供的对应源码（Corresponding Source）。
 
-*A modified New API frontend that adds an "interface skin" appearance axis (Official / Monochrome / Aurora / Paper).
-This repository is the Corresponding Source offered under AGPL-3.0 section 13: an upstream release tag plus the
-patch in `patches/` and the build script reproduce the deployed frontend byte for byte.*
+对应源码由固定的上游提交、本仓库补丁及构建材料组成。当前补丁的完整修改说明见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 基于哪个版本
 
@@ -13,7 +11,8 @@ patch in `patches/` and the build script reproduce the deployed frontend byte fo
 | --- | --- |
 | 上游仓库 | https://github.com/QuantumNous/new-api |
 | 上游标签 | `v1.0.0-rc.52`（提交 `04dfcbb7128982d78b63a2ecb15f6d20c7305f44`） |
-| 补丁 | `patches/frontend-v1.0.0-rc.52.patch`（23 个文件，+835 / −31） |
+| 补丁 | `patches/frontend-v1.0.0-rc.52.patch`（77 个文件，+1645 / −521） |
+| 补丁 SHA-256 | `7e47441cd0aa1b8db8243ba63a1bc92477974eebd1e0b264d356015a8c875eda` |
 | 构建镜像 | 官方 Dockerfile 锁定的 `oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d` |
 | 后端 | 官方镜像，未修改、未重新构建 |
 
@@ -31,29 +30,45 @@ patch in `patches/` and the build script reproduce the deployed frontend byte fo
    不写 cookie，与官方已有的明暗、10 个配色预设、字体、圆角、密度、侧边栏、布局任意组合。
    级联顺序：`theme.css`（基线）→ `theme-skins.css`（风格只定「形」）→ `theme-presets.css`（配色预设定「色」）
    → 用户显式选择的圆角/密度（永远优先）。说明写在 `web/src/styles/theme-skins.css` 文件头。
-2. **抽屉分区**：抽屉分为「风格 / 配色 / 排版 / 布局」四区，原「主题」改名为「外观（明暗）」；「恢复默认」一并重置风格。
-3. **手机端入口**：官方调色板按钮在小屏隐藏，这里在头像菜单里加了「主题设置」（仅小屏显示）。
-4. **首页渐变变量化**：首页 hero / CTA 中硬编码的品牌渐变抽成 CSS 变量（默认值与官方相同），以便跟随风格。
+2. **抽屉分区**：自定义皮肤下显示「风格 / 配色 / 排版 / 布局」分区；`official` 隐藏附加分区标签，保留原版外观。「恢复默认」一并重置风格。
+3. **风格快捷入口与手机导航**：公开页面桌面及手机顶栏加入风格快捷选择，头像菜单加入风格子菜单与手机端「主题设置」；移动导航补充风格、语言、滚动及键盘关闭支持。
+4. **独立皮肤层与 official 外观恢复**：首页 hero / CTA 保留原版 Tailwind 类、明暗配色与渐变；新增皮肤钩子仅对 `mono`、`aurora`、`paper` 生效，避免影响 `official` 的颜色、字号和排版。
 5. **图表颜色跟随风格**：`useThemeColor` 额外监听 `data-theme-skin`。
-6. **源码链接**（AGPL 第 13 条）：登录/注册页、默认首页页脚和主题设置抽屉底部加了指向本仓库的「源码」链接
-   （`web/src/lib/site-source.ts`）。
+6. **统一版权与源码链接**：使用共享 `SiteCopyright` 组件统一公开页、登录/注册页、后台布局和鉴权错误页的版权、上游链接及 AGPL 源码入口；主题设置抽屉继续提供源码链接，地址由 `web/src/lib/site-source.ts` 集中维护。
 7. **多语言**：7 种语言各新增 12 个文案键。
-8. **测试**：`src/context/__tests__/theme-preferences.test.tsx` 增加风格的读写、回退、与预设互不干扰等用例。
+8. **主题启动与外观修复**：在 React 渲染前同步恢复已保存的风格、配色、字体、圆角、密度与内容布局；保留显式 `official` 选择，修正极光背景所在画布与浅色半透明效果、黑白深色顶栏高度。
+9. **前端加载与语言**：后台页面及分区注册表按需加载，多语言 JSON 按需加载，等待语言初始化后挂载 React，并同步文档语言、在前端缓存清理时保留语言选择。
+10. **测试源码**：主题偏好测试增加风格读写、回退、与预设互不干扰等用例，并新增启动脚本测试；本轮同步未运行测试。
+11. **前端鉴权守卫修复**：明确匿名结果才跳转登录；网络失败、限流或未决会话保留当前地址，显示可重试错误页，避免把暂时性错误当成未登录。
 
-官方的署名与原项目链接（页脚 `© New API … Designed and developed by the project contributors.`）及 NOTICE 要求全部保留，未做任何删改。
-不包含任何筛选、路由、接口或业务逻辑改动。
+版权展示统一到共享组件，保留 New API 署名与原项目链接；上游附加要求见 [NOTICE.upstream](NOTICE.upstream)。
+路由文件包含前端按需加载与鉴权守卫修复，不修改后端接口或数据库。
 
 ## 构建
 
-依赖：`git`、`docker`。宿主机不需要 Node 或 bun。
+依赖：`git`、`docker`、`tar`、`python3`（仅标准库，macOS/Linux），以及 `sha256sum` 或 `shasum`。宿主机不需要 Node 或 bun。
 
 ```bash
 ./build.sh ./dist                    # 默认 v1.0.0-rc.52
 FULL_TESTS=1 ./build.sh ./dist       # 另外跑前端全量 Vitest
 ```
 
-脚本做的事：克隆上游标签 → `git apply` 补丁 → 在官方锁定的 bun 镜像里 `bun install --frozen-lockfile`、
-`tsc -b`、外观测试、`bun run build` → 输出 `dist/index.html`、`dist/static/…`、`dist/.build-meta`。
+脚本做的事：克隆上游标签 → **核对固定提交** → `git apply --check` 并应用补丁 → 校验官方 bun 镜像带固定摘要 →
+`bun install --frozen-lockfile`、`tsc -b --force`、外观测试、`bun run build` → 输出静态文件及 JSON 发布清单。
+`v1.0.0-rc.52` 只接受提交 `04dfcbb7128982d78b63a2ecb15f6d20c7305f44`；标签提交不符或新标签未登记即拒绝构建。
+
+`dist/.build-meta` 符合 [release/schema.json](release/schema.json)，记录上游标签与提交、补丁 SHA-256、构建镜像及摘要、
+补丁后的锁文件 SHA-256、构建配方 SHA-256、类型检查与主题测试状态、UTC 构建时间及每个产物文件的 SHA-256。
+构建配方包括 `build.sh`、`release/manifest.py` 与 schema；清单自身不参与文件哈希。该清单用于完整性校验，不是发布者签名。
+`theme_tests: passed` 仅代表主题测试，额外的 `FULL_TESTS=1` 也通过时才代表本次全量测试通过。
+
+```bash
+python3 release/manifest.py verify ./dist   # 离线核对清单及逐文件 SHA-256
+bash -n build.sh
+```
+
+每次执行重新构建，使用独立临时目录和容器；同一仓库通过 `.cache/site-theme-build.lock` 串行构建。
+锁文件不可在任务运行时删除，等待上限 30 分钟。产物校验后在目标父目录暂存并整体替换，替换失败时恢复旧目录。
 
 手工应用补丁也可以：
 
@@ -63,8 +78,10 @@ cd new-api && git apply ../patches/frontend-v1.0.0-rc.52.patch
 cd web && bun install --frozen-lockfile && bun run build
 ```
 
-验证记录（2026-12-02）：上述构建在官方镜像内类型检查通过、前端全量测试 238 个文件 2930 项通过；
-产物与线上部署的前端逐字节一致（1851 个文件，主包 `index.8339f4dc8e.js`）。
+历史验证记录（2026-12-02 首次发布，23 文件旧补丁）：官方镜像内类型检查通过、前端全量测试 238 个文件 2930 项通过；
+旧产物与当时部署的前端逐字节一致（1851 个文件，主包 `index.8339f4dc8e.js`）。这些结果不代表当前补丁。
+前一次同步的脚本语法与离线模拟检查结果也不代表当前补丁的测试结果。本轮补丁更新仅核对来源与目标 SHA-256 一致，
+按要求未运行测试、构建或浏览器验收，未提交、未推送、未部署。
 
 ## 部署
 
@@ -79,7 +96,7 @@ cd web && bun install --frozen-lockfile && bun run build
 ## 升级
 
 补丁绑定上游标签。官方发布新版本后，需要在新标签上重新应用补丁（冲突时手工合并），通过类型检查与测试后另存为
-`patches/frontend-<新标签>.patch`；在此之前后端不要先升级，或先切回官方内置前端，避免前后端版本不一致。
+`patches/frontend-<新标签>.patch`，并在 `build.sh` 登记新标签对应的上游提交；在此之前后端不要先升级，或先切回官方内置前端，避免前后端版本不一致。
 
 ## 许可证
 

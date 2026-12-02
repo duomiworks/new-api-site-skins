@@ -1,5 +1,148 @@
+diff --git a/web/index.html b/web/index.html
+index b91e7b6..4758430 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -36,6 +36,67 @@
+   </head>
+ 
+   <body>
++    <!-- Synchronous: run after site-default injection and before React/CSS content.
++         A site default must only seed a missing key (getItem(...) === null).
++         An explicit "official" choice is a saved preference, never absence. -->
++    <script>
++      ;(function () {
++        try {
++          var body = document.body
++          var prefix = 'newapi:theme:v1:'
++          function read(axis, allowed, fallback) {
++            var value = localStorage.getItem(prefix + axis)
++            return allowed.indexOf(value) >= 0 ? value : fallback
++          }
++          var skin = read(
++            'skin',
++            ['official', 'mono', 'aurora', 'paper'],
++            'official'
++          )
++          if (skin !== 'official') body.setAttribute('data-theme-skin', skin)
++          var preset = read(
++            'preset',
++            [
++              'default',
++              'anthropic',
++              'simple-large',
++              'underground',
++              'rose-garden',
++              'lake-view',
++              'sunset-glow',
++              'forest-whisper',
++              'ocean-breeze',
++              'lavender-dream',
++            ],
++            'default'
++          )
++          if (preset !== 'default')
++            body.setAttribute('data-theme-preset', preset)
++          var font = read('font', ['default', 'sans', 'serif'], 'default')
++          body.setAttribute(
++            'data-theme-font',
++            font === 'default'
++              ? preset === 'anthropic' || skin === 'paper'
++                ? 'serif'
++                : 'system'
++              : font
++          )
++          var radius = read(
++            'radius',
++            ['default', 'none', 'sm', 'md', 'lg', 'xl'],
++            'default'
++          )
++          if (radius !== 'default')
++            body.setAttribute('data-theme-radius', radius)
++          var scale = read('scale', ['default', 'sm', 'lg', 'xl'], 'default')
++          if (scale !== 'default') body.setAttribute('data-theme-scale', scale)
++          body.setAttribute(
++            'data-theme-content-layout',
++            read('content-layout', ['full', 'centered'], 'full')
++          )
++        } catch (e) {}
++      })()
++    </script>
+     <div id="root" translate="no" class="notranslate"></div>
+   </body>
+ </html>
+diff --git a/web/src/components/authentication-error.tsx b/web/src/components/authentication-error.tsx
+new file mode 100644
+index 0000000..0cd7a6f
+--- /dev/null
++++ b/web/src/components/authentication-error.tsx
+@@ -0,0 +1,65 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++
++import { type ErrorComponentProps, useRouter } from '@tanstack/react-router'
++import { useState } from 'react'
++import { useTranslation } from 'react-i18next'
++
++import { SiteCopyright } from '@/components/site-copyright'
++import { Button } from '@/components/ui/button'
++import { GeneralError } from '@/features/errors/general-error'
++import { AuthenticationCheckError } from '@/lib/auth-route'
++
++export function AuthenticationError({ error }: ErrorComponentProps) {
++  const { t } = useTranslation()
++  const router = useRouter()
++  const [retrying, setRetrying] = useState(false)
++
++  if (!(error instanceof AuthenticationCheckError)) {
++    return <GeneralError error={error} />
++  }
++
++  const retry = async () => {
++    setRetrying(true)
++    try {
++      await router.invalidate()
++    } finally {
++      setRetrying(false)
++    }
++  }
++
++  return (
++    <div className='flex min-h-svh flex-col'>
++      <main className='flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center'>
++        <div role='alert' className='max-w-md space-y-2'>
++          <h1 className='text-lg font-semibold'>
++            {t('auth.sessionCheck.title')}
++          </h1>
++          <p className='text-muted-foreground text-sm'>
++            {t('auth.sessionCheck.description')}
++          </p>
++        </div>
++        <Button onClick={retry} disabled={retrying} aria-busy={retrying}>
++          {t(retrying ? 'Loading...' : 'Retry')}
++        </Button>
++      </main>
++      <SiteCopyright />
++    </div>
++  )
++}
 diff --git a/web/src/components/config-drawer.tsx b/web/src/components/config-drawer.tsx
-index bd978eb..f3d8a15 100644
+index bd978eb..f6a732b 100644
 --- a/web/src/components/config-drawer.tsx
 +++ b/web/src/components/config-drawer.tsx
 @@ -52,14 +52,17 @@ import { useDirection } from '@/context/direction-provider'
@@ -82,7 +225,7 @@ index bd978eb..f3d8a15 100644
          </SheetFooter>
        </SheetContent>
      </Sheet>
-@@ -159,6 +187,148 @@ function SectionTitle(props: {
+@@ -159,6 +187,158 @@ function SectionTitle(props: {
    )
  }
  
@@ -91,6 +234,8 @@ index bd978eb..f3d8a15 100644
 + * typography, layout). Purely visual — it adds no new preference.
 + */
 +function ZoneLabel(props: { title: string; className?: string }) {
++  const { customization } = useThemeCustomization()
++  if (customization.skin === 'official') return null
 +  return (
 +    <div
 +      className={cn(
@@ -112,7 +257,13 @@ index bd978eb..f3d8a15 100644
 + */
 +const SKIN_PREVIEWS: Record<
 +  ThemeSkin,
-+  { sidebar: string; surface: string; bar: string; radius: string; border: string }
++  {
++    sidebar: string
++    surface: string
++    bar: string
++    radius: string
++    border: string
++  }
 +> = {
 +  official: {
 +    sidebar: 'oklch(0.86 0.06 250)',
@@ -129,8 +280,10 @@ index bd978eb..f3d8a15 100644
 +    border: '1.5px solid oklch(0.145 0 0)',
 +  },
 +  aurora: {
-+    sidebar: 'linear-gradient(160deg, oklch(0.52 0.22 290), oklch(0.72 0.15 205))',
-+    surface: 'linear-gradient(150deg, oklch(0.92 0.06 290), oklch(0.93 0.05 205))',
++    sidebar:
++      'linear-gradient(160deg, oklch(0.52 0.22 290), oklch(0.72 0.15 205))',
++    surface:
++      'linear-gradient(150deg, oklch(0.92 0.06 290), oklch(0.93 0.05 205))',
 +    bar: 'linear-gradient(90deg, oklch(0.62 0.2 290), oklch(0.75 0.14 205))',
 +    radius: '0.6rem',
 +    border: 'none',
@@ -231,16 +384,7 @@ index bd978eb..f3d8a15 100644
  function RadioGroupItem(props: {
    item: {
      value: string
-@@ -218,7 +388,7 @@ function ThemeConfig() {
-   return (
-     <div>
-       <SectionTitle
--        title={t('Theme')}
-+        title={t('Appearance')}
-         showReset={theme !== defaultTheme}
-         onReset={() => setTheme(defaultTheme)}
-       />
-@@ -323,7 +493,11 @@ const FONT_OPTIONS: {
+@@ -323,7 +503,11 @@ const FONT_OPTIONS: {
  function FontConfig() {
    const { t } = useTranslation()
    const { defaults, customization, setFont } = useThemeCustomization()
@@ -253,6 +397,83 @@ index bd978eb..f3d8a15 100644
    const autoFontFamily =
      autoFont === 'serif' ? 'var(--font-serif)' : 'sans-serif'
    return (
+diff --git a/web/src/components/interface-skin-menu.tsx b/web/src/components/interface-skin-menu.tsx
+new file mode 100644
+index 0000000..3767b40
+--- /dev/null
++++ b/web/src/components/interface-skin-menu.tsx
+@@ -0,0 +1,71 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import { Palette } from 'lucide-react'
++import { useTranslation } from 'react-i18next'
++
++import { Button } from '@/components/ui/button'
++import {
++  DropdownMenu,
++  DropdownMenuContent,
++  DropdownMenuTrigger,
++  DropdownMenuRadioGroup,
++  DropdownMenuRadioItem,
++} from '@/components/ui/dropdown-menu'
++import { useThemeCustomization } from '@/context/theme-customization-provider'
++import { THEME_SKINS, type ThemeSkin } from '@/lib/theme-customization'
++
++export function InterfaceSkinItems() {
++  const { t } = useTranslation()
++  const { customization, setSkin } = useThemeCustomization()
++  return (
++    <DropdownMenuRadioGroup
++      aria-label={t('Select interface skin')}
++      value={customization.skin}
++      onValueChange={(value) => setSkin(value as ThemeSkin)}
++    >
++      {THEME_SKINS.map(({ value }) => (
++        <DropdownMenuRadioItem key={value} value={value}>
++          {t(`skin.${value}`)}
++        </DropdownMenuRadioItem>
++      ))}
++    </DropdownMenuRadioGroup>
++  )
++}
++
++export function InterfaceSkinMenu() {
++  const { t } = useTranslation()
++  return (
++    <DropdownMenu>
++      <DropdownMenuTrigger
++        render={
++          <Button
++            variant='ghost'
++            size='icon'
++            aria-label={t('Select interface skin')}
++          />
++        }
++      >
++        <Palette className='size-4' aria-hidden='true' />
++      </DropdownMenuTrigger>
++      <DropdownMenuContent align='end' className='w-44'>
++        <InterfaceSkinItems />
++      </DropdownMenuContent>
++    </DropdownMenu>
++  )
++}
 diff --git a/web/src/components/layout/components/app-header.tsx b/web/src/components/layout/components/app-header.tsx
 index d63e678..949d4ed 100644
 --- a/web/src/components/layout/components/app-header.tsx
@@ -299,50 +520,485 @@ index d63e678..949d4ed 100644
          </div>
        )}
      </Header>
+diff --git a/web/src/components/layout/components/authenticated-layout.tsx b/web/src/components/layout/components/authenticated-layout.tsx
+index bf38792..425073f 100644
+--- a/web/src/components/layout/components/authenticated-layout.tsx
++++ b/web/src/components/layout/components/authenticated-layout.tsx
+@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { CommandMenu } from '@/components/command-menu'
+ import { AnimatedOutlet } from '@/components/page-transition'
++import { SiteCopyright } from '@/components/site-copyright'
+ import { SkipToMain } from '@/components/skip-to-main'
+ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
+ import { LayoutProvider } from '@/context/layout-provider'
+@@ -42,7 +43,10 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
+   return (
+     <LayoutProvider>
+       <SearchProvider>
+-        <SidebarProvider defaultOpen={defaultOpen} className='flex-col'>
++        <SidebarProvider
++          defaultOpen={defaultOpen}
++          className='skin-app-canvas flex-col'
++        >
+           <SkipToMain />
+           <AppHeader />
+           <div className='flex min-h-0 w-full flex-1'>
+@@ -56,6 +60,7 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
+               )}
+             >
+               {props.children ?? <AnimatedOutlet />}
++              <SiteCopyright compact />
+             </SidebarInset>
+           </div>
+         </SidebarProvider>
 diff --git a/web/src/components/layout/components/footer.tsx b/web/src/components/layout/components/footer.tsx
-index 438fc6c..180da6d 100644
+index 438fc6c..d6ff93e 100644
 --- a/web/src/components/layout/components/footer.tsx
 +++ b/web/src/components/layout/components/footer.tsx
-@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
+@@ -16,293 +16,5 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
  
- import { useStatus } from '@/hooks/use-status'
- import { useSystemConfig } from '@/hooks/use-system-config'
-+import { SITE_SOURCE_URL } from '@/lib/site-source'
- import { cn } from '@/lib/utils'
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { Link } from '@tanstack/react-router'
+-import { Fragment, useMemo } from 'react'
+-import { useTranslation } from 'react-i18next'
  
- interface FooterLink {
-@@ -136,7 +137,16 @@ function ProjectAttribution(props: { currentYear: number; inline?: boolean }) {
-       >
-         {t('New API')}
-       </a>
+-import { useStatus } from '@/hooks/use-status'
+-import { useSystemConfig } from '@/hooks/use-system-config'
+-import { cn } from '@/lib/utils'
+-
+-interface FooterLink {
+-  text: string
+-  href: string
+-}
+-
+-interface FooterColumnProps {
+-  title: string
+-  links: FooterLink[]
+-}
+-
+-interface FooterProps {
+-  logo?: string
+-  name?: string
+-  columns?: FooterColumnProps[]
+-  copyright?: string
+-  className?: string
+-}
+-
+-const NEW_API_FOOTER_ATTRIBUTION_KEY = [
+-  'footer',
+-  'new' + 'api',
+-  'projectAttributionSuffix',
+-].join('.')
+-
+-function FooterLinkItem(props: { link: FooterLink }) {
+-  const { t } = useTranslation()
+-  const isExternal = props.link.href.startsWith('http')
+-  const label = t(props.link.text)
+-
+-  if (isExternal) {
+-    return (
+-      <a
+-        href={props.link.href}
+-        target='_blank'
+-        rel='noopener noreferrer'
+-        className='text-muted-foreground hover:text-foreground text-sm transition-colors duration-200'
+-      >
+-        {label}
+-      </a>
+-    )
+-  }
+-
+-  return (
+-    <Link
+-      to={props.link.href}
+-      className='text-muted-foreground hover:text-foreground text-sm transition-colors duration-200'
+-    >
+-      {label}
+-    </Link>
+-  )
+-}
+-
+-// Renders User Agreement / Privacy Policy links inline with the parent's
+-// copyright row when either is configured in System Settings → Site. Emits
+-// fragmented siblings so the parent flex container's gap controls spacing.
+-function LegalLinks(props: { leadingSeparator?: boolean }) {
+-  const { t } = useTranslation()
+-  const { status } = useStatus()
+-  const items: { key: string; label: string; href: string }[] = []
+-  if (status?.user_agreement_enabled) {
+-    items.push({
+-      key: 'user-agreement',
+-      label: t('User Agreement'),
+-      href: '/user-agreement',
+-    })
+-  }
+-  if (status?.privacy_policy_enabled) {
+-    items.push({
+-      key: 'privacy-policy',
+-      label: t('Privacy Policy'),
+-      href: '/privacy-policy',
+-    })
+-  }
+-  if (items.length === 0) {
+-    return null
+-  }
+-  return (
+-    <>
+-      {items.map((item, index) => (
+-        <Fragment key={item.key}>
+-          {(props.leadingSeparator || index > 0) && (
+-            <span aria-hidden='true' className='text-muted-foreground/30'>
+-              ·
+-            </span>
+-          )}
+-          <Link
+-            to={item.href}
+-            className='hover:text-foreground transition-colors duration-200'
+-          >
+-            {item.label}
+-          </Link>
+-        </Fragment>
+-      ))}
+-    </>
+-  )
+-}
+-
+-// inline=true returns just the inner span for composition in a parent flex
+-// row. inline=false wraps in a centered/right-aligned div (default).
+-function ProjectAttribution(props: { currentYear: number; inline?: boolean }) {
+-  const { t } = useTranslation()
+-  const content = (
+-    <span className='text-muted-foreground/45'>
+-      &copy; {props.currentYear}{' '}
+-      <a
+-        href='https://github.com/QuantumNous/new-api'
+-        target='_blank'
+-        rel='noopener noreferrer'
+-        className='text-foreground/70 hover:text-foreground font-medium transition-colors'
+-      >
+-        {t('New API')}
+-      </a>
 -      . {t(NEW_API_FOOTER_ATTRIBUTION_KEY)}
-+      . {t(NEW_API_FOOTER_ATTRIBUTION_KEY)}{' '}
-+      <a
-+        href={SITE_SOURCE_URL}
-+        target='_blank'
-+        rel='noopener noreferrer'
-+        data-testid='site-source-link'
-+        className='text-foreground/70 hover:text-foreground font-medium underline-offset-2 transition-colors hover:underline'
-+      >
-+        {t('Source code')}
-+      </a>
-     </span>
+-    </span>
+-  )
+-  if (props.inline) {
+-    return content
+-  }
+-  return (
+-    <div className='text-muted-foreground/45 text-center text-xs sm:text-right'>
+-      {content}
+-    </div>
+-  )
+-}
+-
+-export function Footer(props: FooterProps) {
+-  const { t } = useTranslation()
+-  const {
+-    systemName,
+-    logo: systemLogo,
+-    footerHtml,
+-    demoSiteEnabled,
+-  } = useSystemConfig()
+-
+-  const displayLogo = systemLogo || props.logo || '/logo.png'
+-  const displayName = systemName || props.name || 'New API'
+-  const isDemoSiteMode = Boolean(demoSiteEnabled)
+-  const currentYear = new Date().getFullYear()
+-
+-  const fallbackColumns = useMemo<FooterColumnProps[]>(
+-    () => [
+-      {
+-        title: t('footer.columns.about.title'),
+-        links: [
+-          {
+-            text: t('footer.columns.about.links.aboutProject'),
+-            href: 'https://docs.newapi.pro/wiki/project-introduction/',
+-          },
+-          {
+-            text: t('footer.columns.about.links.contact'),
+-            href: 'https://docs.newapi.pro/support/community-interaction/',
+-          },
+-          {
+-            text: t('footer.columns.about.links.features'),
+-            href: 'https://docs.newapi.pro/wiki/features-introduction/',
+-          },
+-        ],
+-      },
+-      {
+-        title: t('footer.columns.docs.title'),
+-        links: [
+-          {
+-            text: t('footer.columns.docs.links.quickStart'),
+-            href: 'https://docs.newapi.pro/getting-started/',
+-          },
+-          {
+-            text: t('footer.columns.docs.links.installation'),
+-            href: 'https://docs.newapi.pro/installation/',
+-          },
+-          {
+-            text: t('footer.columns.docs.links.apiDocs'),
+-            href: 'https://docs.newapi.pro/api/',
+-          },
+-        ],
+-      },
+-      {
+-        title: t('footer.columns.related.title'),
+-        links: [
+-          {
+-            text: t('footer.columns.related.links.oneApi'),
+-            href: 'https://github.com/songquanpeng/one-api',
+-          },
+-          {
+-            text: t('footer.columns.related.links.midjourney'),
+-            href: 'https://github.com/novicezk/midjourney-proxy',
+-          },
+-          {
+-            text: t('footer.columns.related.links.newApiKeyTool'),
+-            href: 'https://github.com/Calcium-Ion/new-api-key-tool',
+-          },
+-        ],
+-      },
+-    ],
+-    [t]
+-  )
+-
+-  const displayColumns = props.columns ?? fallbackColumns
+-
+-  if (footerHtml) {
+-    return (
+-      <footer
+-        className={cn(
+-          'border-border/40 relative z-10 border-t',
+-          props.className
+-        )}
+-      >
+-        <div className='mx-auto w-full max-w-6xl px-6 py-5'>
+-          <div className='bg-muted/20 border-border/50 flex flex-col items-center justify-between gap-4 rounded-2xl border px-4 py-4 backdrop-blur-sm sm:flex-row sm:px-5'>
+-            <div
+-              className='custom-footer text-muted-foreground min-w-0 text-center text-sm sm:text-left'
+-              dangerouslySetInnerHTML={{ __html: footerHtml }}
+-            />
+-            <div className='border-border/60 text-muted-foreground/45 flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t pt-4 text-xs sm:w-auto sm:justify-end sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5'>
+-              <LegalLinks />
+-              <ProjectAttribution currentYear={currentYear} inline />
+-            </div>
+-          </div>
+-        </div>
+-      </footer>
+-    )
+-  }
+-
+-  return (
+-    <footer
+-      className={cn('border-border/40 relative z-10 border-t', props.className)}
+-    >
+-      <div className='mx-auto max-w-6xl px-6 py-12 md:py-16'>
+-        <div className='flex flex-col justify-between gap-10 md:flex-row md:gap-16'>
+-          {/* Brand column */}
+-          <div className='shrink-0'>
+-            <Link to='/' className='group flex items-center gap-2.5'>
+-              <img
+-                src={displayLogo}
+-                alt={displayName}
+-                className='size-7 rounded-lg object-contain'
+-              />
+-              <span className='text-sm font-semibold tracking-tight'>
+-                {displayName}
+-              </span>
+-            </Link>
+-            <p className='text-muted-foreground/60 mt-3 max-w-[200px] text-xs leading-relaxed'>
+-              {t('Powerful API Management Platform')}
+-            </p>
+-          </div>
+-
+-          {/* Links columns */}
+-          {isDemoSiteMode && (
+-            <div className='grid grid-cols-3 gap-8 md:gap-16'>
+-              {displayColumns.map((column, index) => (
+-                <div key={index}>
+-                  <p className='text-muted-foreground/50 mb-3 text-xs font-medium tracking-wider uppercase'>
+-                    {t(column.title)}
+-                  </p>
+-                  <ul className='space-y-2.5'>
+-                    {column.links.map((link, linkIndex) => (
+-                      <li key={linkIndex}>
+-                        <FooterLinkItem link={link} />
+-                      </li>
+-                    ))}
+-                  </ul>
+-                </div>
+-              ))}
+-            </div>
+-          )}
+-        </div>
+-
+-        {/* Copyright + optional legal links inline on the left, project
+-            attribution on the right; wraps on narrow screens. */}
+-        <div className='border-border/30 mt-12 flex flex-col items-center justify-between gap-x-3 gap-y-2 border-t pt-6 sm:flex-row'>
+-          <div className='text-muted-foreground/40 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs sm:justify-start'>
+-            <span>
+-              &copy; {currentYear} {displayName}.{' '}
+-              {props.copyright ?? t('footer.defaultCopyright')}
+-            </span>
+-            <LegalLinks leadingSeparator />
+-          </div>
+-          <ProjectAttribution currentYear={currentYear} />
+-        </div>
+-      </div>
+-    </footer>
+-  )
+-}
++export { SiteCopyright as Footer } from '@/components/site-copyright'
+diff --git a/web/src/components/layout/components/public-header.tsx b/web/src/components/layout/components/public-header.tsx
+index dd4b0b0..c8b5897 100644
+--- a/web/src/components/layout/components/public-header.tsx
++++ b/web/src/components/layout/components/public-header.tsx
+@@ -21,6 +21,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
+ import { useTranslation } from 'react-i18next'
+ 
+ import { Dialog } from '@/components/dialog'
++import { InterfaceSkinMenu } from '@/components/interface-skin-menu'
+ import { LanguageSwitcher } from '@/components/language-switcher'
+ import { NotificationPopover } from '@/components/notification-popover'
+ import { ProfileDropdown } from '@/components/profile-dropdown'
+@@ -288,6 +289,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+               )}
+ 
+               {showLanguageSwitcher && <LanguageSwitcher />}
++              {showThemeSwitch && <InterfaceSkinMenu />}
+               {showThemeSwitch && <ThemeSwitch />}
+               {showNotifications && (
+                 <NotificationPopover
+@@ -312,6 +314,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+ 
+             {/* Mobile: compact actions + hamburger */}
+             <div className='flex shrink-0 items-center gap-2 lg:hidden'>
++              {showThemeSwitch && <InterfaceSkinMenu />}
+               {showThemeSwitch && <ThemeSwitch />}
+               {showAuthButtons && !loading && isAuthenticated && (
+                 <ProfileDropdown />
+@@ -322,6 +325,8 @@ export function PublicHeader(props: PublicHeaderProps) {
+                 size='icon'
+                 className='size-9'
+                 onClick={() => setMobileOpen((v) => !v)}
++                aria-expanded={mobileOpen}
++                aria-controls='public-mobile-menu'
+                 aria-label={t('Toggle navigation menu')}
+               >
+                 <div className='relative size-4'>
+@@ -352,6 +357,19 @@ export function PublicHeader(props: PublicHeaderProps) {
+ 
+       {/* Mobile full-screen overlay */}
+       <div
++        id='public-mobile-menu'
++        inert={!mobileOpen}
++        aria-hidden={!mobileOpen}
++        onKeyDown={(event) => {
++          if (event.key === 'Escape') {
++            setMobileOpen(false)
++            document
++              .querySelector<HTMLButtonElement>(
++                '[aria-controls="public-mobile-menu"]'
++              )
++              ?.focus()
++          }
++        }}
+         className={cn(
+           'bg-background/98 fixed inset-0 z-40 backdrop-blur-2xl transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] lg:pointer-events-none lg:hidden',
+           mobileOpen
+@@ -359,7 +377,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+             : 'pointer-events-none opacity-0'
+         )}
+       >
+-        <div className='flex h-full flex-col justify-between px-8 pt-20 pb-10'>
++        <div className='flex h-full flex-col justify-between overflow-y-auto px-8 pt-20 pb-10'>
+           <nav className='flex flex-col gap-1'>
+             {links.map((link, i) => {
+               const isActive = pathname === link.href
+@@ -415,6 +433,13 @@ export function PublicHeader(props: PublicHeaderProps) {
+             )}
+             style={{ transitionDelay: mobileOpen ? '250ms' : '0ms' }}
+           >
++            {showThemeSwitch && (
++              <div className='flex items-center justify-between'>
++                <span>{t('Interface skin')}</span>
++                <InterfaceSkinMenu />
++              </div>
++            )}
++            {showLanguageSwitcher && <LanguageSwitcher />}
+             {showAuthButtons && (
+               <Link
+                 to={isAuthenticated ? '/dashboard' : '/sign-in'}
+diff --git a/web/src/components/layout/components/public-layout.tsx b/web/src/components/layout/components/public-layout.tsx
+index bcb65db..74f5a2f 100644
+--- a/web/src/components/layout/components/public-layout.tsx
++++ b/web/src/components/layout/components/public-layout.tsx
+@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
++import { SiteCopyright } from '@/components/site-copyright'
++
+ import type { TopNavLink } from '../types'
+ import { PublicHeader, type PublicHeaderProps } from './public-header'
+ 
+@@ -34,7 +36,10 @@ type PublicLayoutProps = {
+ 
+ export function PublicLayout(props: PublicLayoutProps) {
+   return (
+-    <div className='bg-background text-foreground relative min-h-svh overflow-x-clip'>
++    <div
++      data-skin-canvas='public'
++      className='bg-background text-foreground relative min-h-svh overflow-x-clip'
++    >
+       <PublicHeader
+         navContent={props.navContent}
+         navLinks={props.navLinks}
+@@ -53,6 +58,7 @@ export function PublicLayout(props: PublicLayoutProps) {
+       ) : (
+         props.children
+       )}
++      <SiteCopyright />
+     </div>
    )
-   if (props.inline) {
+ }
 diff --git a/web/src/components/profile-dropdown.tsx b/web/src/components/profile-dropdown.tsx
-index 1e9f22c..5f3b36e 100644
+index 1e9f22c..fe554d7 100644
 --- a/web/src/components/profile-dropdown.tsx
 +++ b/web/src/components/profile-dropdown.tsx
-@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+@@ -17,10 +17,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
  For commercial licensing, please contact support@quantumnous.com
  */
  import { useNavigate } from '@tanstack/react-router'
 -import { User, Wallet, LogOut, Settings, ShieldCheck } from 'lucide-react'
-+import { User, Wallet, LogOut, Palette, Settings, ShieldCheck } from 'lucide-react'
++import {
++  User,
++  Wallet,
++  LogOut,
++  Palette,
++  Settings,
++  ShieldCheck,
++} from 'lucide-react'
  import { useMemo } from 'react'
  import { useTranslation } from 'react-i18next'
  
-@@ -40,7 +40,13 @@ import { useAuthStore } from '@/stores/auth-store'
++import { InterfaceSkinItems } from '@/components/interface-skin-menu'
+ import { SignOutDialog } from '@/components/sign-out-dialog'
+ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+ import { Button } from '@/components/ui/button'
+@@ -29,6 +37,9 @@ import {
+   DropdownMenuContent,
+   DropdownMenuItem,
+   DropdownMenuSeparator,
++  DropdownMenuSub,
++  DropdownMenuSubTrigger,
++  DropdownMenuSubContent,
+   DropdownMenuTrigger,
+ } from '@/components/ui/dropdown-menu'
+ import useDialogState from '@/hooks/use-dialog'
+@@ -40,7 +51,13 @@ import { useAuthStore } from '@/stores/auth-store'
  
  const avatarFallbackClassName = 'font-semibold text-white'
  
@@ -357,15 +1013,36 @@ index 1e9f22c..5f3b36e 100644
    const { t } = useTranslation()
    const navigate = useNavigate()
    const [open, setOpen] = useDialogState()
-@@ -103,6 +109,15 @@ export function ProfileDropdown() {
+@@ -60,7 +77,13 @@ export function ProfileDropdown() {
+     <>
+       <DropdownMenu modal={false}>
+         <DropdownMenuTrigger
+-          render={<Button variant='ghost' className='relative size-6 p-0' />}
++          render={
++            <Button
++              variant='ghost'
++              aria-label={t('Profile')}
++              className='relative size-6 p-0'
++            />
++          }
+         >
+           <Avatar className='size-6'>
+             <AvatarFallback
+@@ -103,6 +126,21 @@ export function ProfileDropdown() {
  
            <DropdownMenuSeparator />
  
++          <DropdownMenuSub>
++            <DropdownMenuSubTrigger>
++              <Palette aria-hidden='true' />
++              {t('Interface skin')}
++            </DropdownMenuSubTrigger>
++            <DropdownMenuSubContent>
++              <InterfaceSkinItems />
++            </DropdownMenuSubContent>
++          </DropdownMenuSub>
 +          {props.onOpenThemeSettings && (
-+            <DropdownMenuItem
-+              className='md:hidden'
-+              onClick={props.onOpenThemeSettings}
-+            >
++            <DropdownMenuItem onClick={props.onOpenThemeSettings}>
 +              <Palette />
 +              {t('Theme Settings')}
 +            </DropdownMenuItem>
@@ -373,8 +1050,149 @@ index 1e9f22c..5f3b36e 100644
            <DropdownMenuItem onClick={() => navigate({ to: '/profile' })}>
              <User className='size-4' />
              {t('Profile')}
+diff --git a/web/src/components/site-copyright.tsx b/web/src/components/site-copyright.tsx
+new file mode 100644
+index 0000000..fc81800
+--- /dev/null
++++ b/web/src/components/site-copyright.tsx
+@@ -0,0 +1,78 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++
++import { useTranslation } from 'react-i18next'
++
++import { useStatus } from '@/hooks/use-status'
++import { SITE_SOURCE_URL } from '@/lib/site-source'
++import { cn } from '@/lib/utils'
++
++export function SiteCopyright({
++  compact = false,
++  className,
++}: {
++  compact?: boolean
++  className?: string
++}) {
++  const { t } = useTranslation()
++  const { status } = useStatus()
++  const linkClass =
++    'text-muted-foreground hover:text-foreground rounded-sm underline-offset-2 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
++  return (
++    <footer
++      data-testid='site-copyright'
++      className={cn(
++        'shrink-0 text-center text-xs',
++        compact ? 'px-4 py-1.5' : 'pt-6',
++        className
++      )}
++    >
++      <p className='flex flex-wrap items-center justify-center gap-x-2 gap-y-1'>
++        <a
++          href={SITE_SOURCE_URL}
++          target='_blank'
++          rel='noopener noreferrer'
++          data-testid='site-source-link'
++          className={linkClass}
++        >
++          {t('Frontend source code (AGPL-3.0)')}
++        </a>
++        <span aria-hidden='true'>·</span>
++        <a
++          href='https://github.com/QuantumNous/new-api'
++          target='_blank'
++          rel='noopener noreferrer'
++          className={linkClass}
++        >
++          © {new Date().getFullYear()} {t('New API')}
++        </a>
++        {status?.user_agreement_enabled && (
++          <a href='/user-agreement' className={linkClass}>
++            {t('User Agreement')}
++          </a>
++        )}
++        {status?.privacy_policy_enabled && (
++          <a href='/privacy-policy' className={linkClass}>
++            {t('Privacy Policy')}
++          </a>
++        )}
++      </p>
++    </footer>
++  )
++}
+diff --git a/web/src/context/__tests__/theme-boot-script.test.ts b/web/src/context/__tests__/theme-boot-script.test.ts
+index 8836166..c3a3b71 100644
+--- a/web/src/context/__tests__/theme-boot-script.test.ts
++++ b/web/src/context/__tests__/theme-boot-script.test.ts
+@@ -29,7 +29,11 @@ const html = readFileSync(
+   resolve(import.meta.dirname, '../../../index.html'),
+   'utf8'
+ )
+-const bootScript = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? ''
++const bootScripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
++  (match) => match[1]
++)
++const bootScript = bootScripts[0] ?? ''
++const appearanceScript = bootScripts[1] ?? ''
+ 
+ function runBootScript() {
+   new Function(bootScript)()
+@@ -93,3 +97,39 @@ describe('index.html theme boot script', () => {
+     expect(document.documentElement).toHaveClass('light')
+   })
+ })
++
++describe('index.html appearance boot script', () => {
++  afterEach(() => {
++    for (const name of document.body.getAttributeNames()) {
++      if (name.startsWith('data-theme-')) document.body.removeAttribute(name)
++    }
++  })
++  it('restores the saved skin, preset, font and geometry before React', () => {
++    localStorage.setItem(THEME_STORAGE_KEYS.skin, 'paper')
++    localStorage.setItem(THEME_STORAGE_KEYS.preset, 'rose-garden')
++    localStorage.setItem(THEME_STORAGE_KEYS.radius, 'lg')
++    localStorage.setItem(THEME_STORAGE_KEYS.scale, 'sm')
++    new Function(appearanceScript)()
++    expect(document.body).toHaveAttribute('data-theme-skin', 'paper')
++    expect(document.body).toHaveAttribute('data-theme-preset', 'rose-garden')
++    expect(document.body).toHaveAttribute('data-theme-font', 'serif')
++    expect(document.body).toHaveAttribute('data-theme-radius', 'lg')
++    expect(document.body).toHaveAttribute('data-theme-scale', 'sm')
++  })
++  it('keeps explicit official when a site default only seeds a missing key', () => {
++    localStorage.setItem(THEME_STORAGE_KEYS.skin, 'official')
++    if (localStorage.getItem(THEME_STORAGE_KEYS.skin) === null) {
++      localStorage.setItem(THEME_STORAGE_KEYS.skin, 'mono')
++    }
++    new Function(appearanceScript)()
++    expect(localStorage.getItem(THEME_STORAGE_KEYS.skin)).toBe('official')
++    expect(document.body).not.toHaveAttribute('data-theme-skin')
++  })
++  it('ignores invalid saved appearance values', () => {
++    localStorage.setItem(THEME_STORAGE_KEYS.skin, 'invalid')
++    localStorage.setItem(THEME_STORAGE_KEYS.radius, 'invalid')
++    new Function(appearanceScript)()
++    expect(document.body).not.toHaveAttribute('data-theme-skin')
++    expect(document.body).not.toHaveAttribute('data-theme-radius')
++  })
++})
 diff --git a/web/src/context/__tests__/theme-preferences.test.tsx b/web/src/context/__tests__/theme-preferences.test.tsx
-index 4e6d05e..a430f43 100644
+index 4e6d05e..032893f 100644
 --- a/web/src/context/__tests__/theme-preferences.test.tsx
 +++ b/web/src/context/__tests__/theme-preferences.test.tsx
 @@ -29,6 +29,7 @@ import { initializeFrontendCache } from '@/lib/frontend-cache'
@@ -422,7 +1240,18 @@ index 4e6d05e..a430f43 100644
      expect(document.body).toHaveAttribute('data-theme-preset', 'rose-garden')
      expect(document.body).toHaveAttribute('data-theme-font', 'serif')
      expect(document.body).toHaveAttribute('data-theme-radius', 'lg')
-@@ -299,3 +312,58 @@ describe('theme font selection', () => {
+@@ -177,7 +190,9 @@ describe('theme preference persistence', () => {
+     expect(document.body).not.toHaveAttribute('data-theme-scale')
+     expect(document.body).toHaveAttribute('data-theme-content-layout', 'full')
+     for (const key of Object.keys(savedPreferences)) {
+-      expect(localStorage.getItem(key)).toBeNull()
++      expect(localStorage.getItem(key)).toBe(
++        key === 'newapi:theme:v1:skin' ? 'official' : null
++      )
+     }
+     expect(localStorage.getItem('unrelated-preference')).toBe('keep')
+     expect(document.cookie).toContain('theme_preset=ocean-breeze')
+@@ -299,3 +314,61 @@ describe('theme font selection', () => {
      expect(localStorage.getItem('newapi:theme:v1:font')).toBeNull()
    })
  })
@@ -444,7 +1273,10 @@ index 4e6d05e..a430f43 100644
 +
 +    await user.click(screen.getByRole('button', { name: 'Official skin' }))
 +    expect(document.body).not.toHaveAttribute('data-theme-skin')
-+    expect(localStorage.getItem('newapi:theme:v1:skin')).toBeNull()
++    expect(localStorage.getItem('newapi:theme:v1:skin')).toBe('official')
++    cleanup()
++    render(<ThemeFixture />)
++    expect(document.body).not.toHaveAttribute('data-theme-skin')
 +  })
 +
 +  it('falls back to the official skin when storage holds an unknown value', () => {
@@ -482,7 +1314,7 @@ index 4e6d05e..a430f43 100644
 +  })
 +})
 diff --git a/web/src/context/theme-customization-provider.tsx b/web/src/context/theme-customization-provider.tsx
-index 2d8e4ee..011d509 100644
+index 2d8e4ee..efd9692 100644
 --- a/web/src/context/theme-customization-provider.tsx
 +++ b/web/src/context/theme-customization-provider.tsx
 @@ -34,11 +34,13 @@ import {
@@ -558,22 +1390,19 @@ index 2d8e4ee..011d509 100644
  
    useEffect(() => {
      applyAttribute(
-@@ -158,6 +176,14 @@ export function ThemeCustomizationProvider(props: {
+@@ -158,6 +176,11 @@ export function ThemeCustomizationProvider(props: {
      applyAttribute('data-theme-content-layout', contentLayout)
    }, [contentLayout])
  
 +  const setSkin = useCallback((value: ThemeSkin) => {
 +    _setSkin(value)
-+    writeThemePreference(
-+      THEME_STORAGE_KEYS.skin,
-+      value === DEFAULT_THEME_CUSTOMIZATION.skin ? null : value
-+    )
++    writeThemePreference(THEME_STORAGE_KEYS.skin, value)
 +  }, [])
 +
    const setPreset = useCallback((value: ThemePreset) => {
      _setPreset(value)
      writeThemePreference(
-@@ -199,17 +225,19 @@ export function ThemeCustomizationProvider(props: {
+@@ -199,17 +222,19 @@ export function ThemeCustomizationProvider(props: {
    }, [])
  
    const resetCustomization = useCallback(() => {
@@ -595,7 +1424,7 @@ index 2d8e4ee..011d509 100644
        setPreset,
        setFont,
        setRadius,
-@@ -218,11 +246,13 @@ export function ThemeCustomizationProvider(props: {
+@@ -218,11 +243,13 @@ export function ThemeCustomizationProvider(props: {
        resetCustomization,
      }),
      [
@@ -609,38 +1438,41 @@ index 2d8e4ee..011d509 100644
        setPreset,
        setFont,
        setRadius,
+diff --git a/web/src/features/about/index.tsx b/web/src/features/about/index.tsx
+index e6ca22d..4c7a6a5 100644
+--- a/web/src/features/about/index.tsx
++++ b/web/src/features/about/index.tsx
+@@ -20,7 +20,7 @@ import { useQuery } from '@tanstack/react-query'
+ import { Construction } from 'lucide-react'
+ import { useTranslation } from 'react-i18next'
+ 
+-import { PublicLayout } from '@/components/layout'
++import { PublicLayout } from '@/components/layout/components/public-layout'
+ import { RichContent } from '@/components/rich-content'
+ import { Skeleton } from '@/components/ui/skeleton'
+ import { isHttpUrl, isLikelyHtml } from '@/lib/content-format'
 diff --git a/web/src/features/auth/auth-layout.tsx b/web/src/features/auth/auth-layout.tsx
-index ba3a5bf..afd9e92 100644
+index ba3a5bf..d042350 100644
 --- a/web/src/features/auth/auth-layout.tsx
 +++ b/web/src/features/auth/auth-layout.tsx
-@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
+@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
+ import { Link } from '@tanstack/react-router'
+ import { useTranslation } from 'react-i18next'
  
++import { SiteCopyright } from '@/components/site-copyright'
  import { Skeleton } from '@/components/ui/skeleton'
  import { useSystemConfig } from '@/hooks/use-system-config'
-+import { SITE_SOURCE_URL } from '@/lib/site-source'
  
- type AuthLayoutProps = {
-   children: React.ReactNode
-@@ -56,6 +57,17 @@ export function AuthLayout({ children }: AuthLayoutProps) {
+@@ -56,6 +57,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
        <div className='container flex items-center pt-16 sm:pt-0'>
          <div className='mx-auto flex w-full flex-col justify-center space-y-2 px-4 py-8 sm:w-[480px] sm:p-8'>
            {children}
-+          <p className='pt-6 text-center text-xs'>
-+            <a
-+              href={SITE_SOURCE_URL}
-+              target='_blank'
-+              rel='noopener noreferrer'
-+              data-testid='site-source-link'
-+              className='text-muted-foreground hover:text-foreground underline-offset-2 transition-colors hover:underline'
-+            >
-+              {t('Frontend source code (AGPL-3.0)')}
-+            </a>
-+          </p>
++          <SiteCopyright />
          </div>
        </div>
      </div>
 diff --git a/web/src/features/home/components/sections/cta.tsx b/web/src/features/home/components/sections/cta.tsx
-index cffb4ca..0f1da37 100644
+index cffb4ca..fffa752 100644
 --- a/web/src/features/home/components/sections/cta.tsx
 +++ b/web/src/features/home/components/sections/cta.tsx
 @@ -43,8 +43,8 @@ export function CTA(props: CTAProps) {
@@ -649,28 +1481,25 @@ index cffb4ca..0f1da37 100644
            background: [
 -            'radial-gradient(ellipse 50% 50% at 30% 50%, oklch(0.7 0.15 250 / 70%) 0%, transparent 70%)',
 -            'radial-gradient(ellipse 40% 40% at 70% 40%, oklch(0.65 0.12 200 / 50%) 0%, transparent 70%)',
-+            'radial-gradient(ellipse 50% 50% at 30% 50%, var(--brand-glow-1) 0%, transparent 70%)',
-+            'radial-gradient(ellipse 40% 40% at 70% 40%, var(--brand-glow-2) 0%, transparent 70%)',
++            'radial-gradient(ellipse 50% 50% at 30% 50%, var(--brand-glow-1, oklch(0.7 0.15 250 / 70%)) 0%, transparent 70%)',
++            'radial-gradient(ellipse 40% 40% at 70% 40%, var(--brand-glow-2, oklch(0.65 0.12 200 / 50%)) 0%, transparent 70%)',
            ].join(', '),
          }}
        />
-@@ -56,7 +56,13 @@ export function CTA(props: CTAProps) {
+@@ -56,7 +56,10 @@ export function CTA(props: CTAProps) {
          <h2 className='text-2xl leading-tight font-bold tracking-tight md:text-4xl'>
            {t('Ready to simplify')}
            <br />
 -          <span className='bg-gradient-to-r from-blue-400 via-violet-400 to-purple-500 bg-clip-text text-transparent'>
 +          <span
-+            className='bg-clip-text text-transparent'
-+            style={{
-+              backgroundImage:
-+                'linear-gradient(to right, var(--brand-gradient-from), var(--brand-gradient-via), var(--brand-gradient-to))',
-+            }}
++            data-skin-part='brand-gradient'
++            className='bg-gradient-to-r from-blue-400 via-violet-400 to-purple-500 bg-clip-text text-transparent'
 +          >
              {t('your AI integration?')}
            </span>
          </h2>
 diff --git a/web/src/features/home/components/sections/hero.tsx b/web/src/features/home/components/sections/hero.tsx
-index 4a08151..9b11d62 100644
+index 4a08151..5b30142 100644
 --- a/web/src/features/home/components/sections/hero.tsx
 +++ b/web/src/features/home/components/sections/hero.tsx
 @@ -87,9 +87,9 @@ export function Hero(props: HeroProps) {
@@ -680,60 +1509,200 @@ index 4a08151..9b11d62 100644
 -            'radial-gradient(ellipse 60% 50% at 20% 20%, oklch(0.72 0.18 250 / 80%) 0%, transparent 70%)',
 -            'radial-gradient(ellipse 50% 40% at 80% 15%, oklch(0.65 0.15 200 / 60%) 0%, transparent 70%)',
 -            'radial-gradient(ellipse 40% 35% at 40% 80%, oklch(0.70 0.12 280 / 40%) 0%, transparent 70%)',
-+            'radial-gradient(ellipse 60% 50% at 20% 20%, var(--brand-glow-1) 0%, transparent 70%)',
-+            'radial-gradient(ellipse 50% 40% at 80% 15%, var(--brand-glow-2) 0%, transparent 70%)',
-+            'radial-gradient(ellipse 40% 35% at 40% 80%, var(--brand-glow-3) 0%, transparent 70%)',
++            'radial-gradient(ellipse 60% 50% at 20% 20%, var(--brand-glow-1, oklch(0.72 0.18 250 / 80%)) 0%, transparent 70%)',
++            'radial-gradient(ellipse 50% 40% at 80% 15%, var(--brand-glow-2, oklch(0.65 0.15 200 / 60%)) 0%, transparent 70%)',
++            'radial-gradient(ellipse 40% 35% at 40% 80%, var(--brand-glow-3, oklch(0.70 0.12 280 / 40%)) 0%, transparent 70%)',
            ].join(', '),
          }}
        />
-@@ -104,12 +104,23 @@ export function Hero(props: HeroProps) {
+@@ -104,12 +104,19 @@ export function Hero(props: HeroProps) {
          <div className='flex flex-col items-start text-left lg:col-span-6'>
            {/* Top Pill Badge */}
            <div
--            className='landing-animate-fade-up mb-5 inline-flex items-center gap-1.5 rounded-full border border-blue-500/20 bg-blue-500/5 px-3 py-1.5 text-[11px] font-medium text-blue-600 opacity-0 shadow-xs dark:border-blue-400/20 dark:bg-blue-400/5 dark:text-blue-400'
--            style={{ animationDelay: '0ms' }}
-+            className='landing-animate-fade-up mb-5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium opacity-0 shadow-xs'
-+            style={{
-+              animationDelay: '0ms',
-+              borderColor: 'color-mix(in oklch, var(--brand-pill) 20%, transparent)',
-+              backgroundColor: 'color-mix(in oklch, var(--brand-pill) 5%, transparent)',
-+              color: 'var(--brand-pill)',
-+            }}
++            data-skin-part='hero-pill'
+             className='landing-animate-fade-up mb-5 inline-flex items-center gap-1.5 rounded-full border border-blue-500/20 bg-blue-500/5 px-3 py-1.5 text-[11px] font-medium text-blue-600 opacity-0 shadow-xs dark:border-blue-400/20 dark:bg-blue-400/5 dark:text-blue-400'
+             style={{ animationDelay: '0ms' }}
            >
              <span className='relative flex size-1.5'>
 -              <span className='absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75' />
 -              <span className='relative inline-flex size-1.5 rounded-full bg-blue-500 dark:bg-blue-400' />
 +              <span
-+                className='absolute inline-flex h-full w-full animate-ping rounded-full opacity-75'
-+                style={{ background: 'var(--brand-gradient-from)' }}
++                data-skin-part='hero-ping'
++                className='absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75'
 +              />
 +              <span
-+                className='relative inline-flex size-1.5 rounded-full'
-+                style={{ background: 'var(--brand-pill)' }}
++                data-skin-part='hero-dot'
++                className='relative inline-flex size-1.5 rounded-full bg-blue-500 dark:bg-blue-400'
 +              />
              </span>
              <span>{t('AI Application Infrastructure Foundation')}</span>
            </div>
-@@ -120,7 +131,13 @@ export function Hero(props: HeroProps) {
+@@ -120,7 +127,10 @@ export function Hero(props: HeroProps) {
            >
              {t('Unified API Gateway for')}
              <br />
 -            <span className='bg-gradient-to-r from-blue-400 via-violet-400 to-purple-500 bg-clip-text text-transparent'>
 +            <span
-+              className='bg-clip-text text-transparent'
-+              style={{
-+                backgroundImage:
-+                  'linear-gradient(to right, var(--brand-gradient-from), var(--brand-gradient-via), var(--brand-gradient-to))',
-+              }}
++              data-skin-part='brand-gradient'
++              className='bg-gradient-to-r from-blue-400 via-violet-400 to-purple-500 bg-clip-text text-transparent'
 +            >
                {t('Vast Range of AI Models')}
              </span>
            </h1>
+diff --git a/web/src/features/home/index.tsx b/web/src/features/home/index.tsx
+index c157d35..142c0e1 100644
+--- a/web/src/features/home/index.tsx
++++ b/web/src/features/home/index.tsx
+@@ -19,8 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
+ import { useCallback, useEffect, useRef } from 'react'
+ import { useTranslation } from 'react-i18next'
+ 
+-import { PublicLayout } from '@/components/layout'
+-import { Footer } from '@/components/layout/components/footer'
++import { PublicLayout } from '@/components/layout/components/public-layout'
+ import { RichContent } from '@/components/rich-content'
+ import { useTheme } from '@/context/theme-provider'
+ import { isLikelyHtml } from '@/lib/content-format'
+@@ -127,7 +126,6 @@ export function Home() {
+       <Features />
+       <HowItWorks />
+       <CTA isAuthenticated={isAuthenticated} />
+-      <Footer />
+     </PublicLayout>
+   )
+ }
+diff --git a/web/src/features/legal/legal-document.tsx b/web/src/features/legal/legal-document.tsx
+index 41b3181..489cfff 100644
+--- a/web/src/features/legal/legal-document.tsx
++++ b/web/src/features/legal/legal-document.tsx
+@@ -20,7 +20,7 @@ import { useQuery } from '@tanstack/react-query'
+ import { FileWarning } from 'lucide-react'
+ import { useTranslation } from 'react-i18next'
+ 
+-import { PublicLayout } from '@/components/layout'
++import { PublicLayout } from '@/components/layout/components/public-layout'
+ import { RichContent } from '@/components/rich-content'
+ import { Button } from '@/components/ui/button'
+ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+diff --git a/web/src/features/pricing/components/model-details.tsx b/web/src/features/pricing/components/model-details.tsx
+index e3351c0..1968a64 100644
+--- a/web/src/features/pricing/components/model-details.tsx
++++ b/web/src/features/pricing/components/model-details.tsx
+@@ -37,7 +37,7 @@ import { CopyButton } from '@/components/copy-button'
+ import { StaticDataTable } from '@/components/data-table'
+ import { sideDrawerContentClassName } from '@/components/drawer-layout'
+ import { GroupBadge } from '@/components/group-badge'
+-import { PublicLayout } from '@/components/layout'
++import { PublicLayout } from '@/components/layout/components/public-layout'
+ import { Button } from '@/components/ui/button'
+ import {
+   Sheet,
+diff --git a/web/src/features/pricing/index.tsx b/web/src/features/pricing/index.tsx
+index fe3b3fb..cd399a5 100644
+--- a/web/src/features/pricing/index.tsx
++++ b/web/src/features/pricing/index.tsx
+@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
+ import { useCallback, useMemo, useState } from 'react'
+ import { useTranslation } from 'react-i18next'
+ 
+-import { PublicLayout } from '@/components/layout'
++import { PublicLayout } from '@/components/layout/components/public-layout'
+ import { PageTransition } from '@/components/page-transition'
+ 
+ import {
+diff --git a/web/src/features/rankings/index.tsx b/web/src/features/rankings/index.tsx
+index 519c8d4..74309d0 100644
+--- a/web/src/features/rankings/index.tsx
++++ b/web/src/features/rankings/index.tsx
+@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
+ import { useNavigate, useSearch } from '@tanstack/react-router'
+ import { useTranslation } from 'react-i18next'
+ 
+-import { PublicLayout } from '@/components/layout'
++import { PublicLayout } from '@/components/layout/components/public-layout'
+ import { PageTransition } from '@/components/page-transition'
+ import { Skeleton } from '@/components/ui/skeleton'
+ 
+diff --git a/web/src/i18n/config.ts b/web/src/i18n/config.ts
+index b060375..82aec93 100644
+--- a/web/src/i18n/config.ts
++++ b/web/src/i18n/config.ts
+@@ -16,34 +16,46 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import i18n from 'i18next'
++import i18n, { type BackendModule } from 'i18next'
+ import LanguageDetector from 'i18next-browser-languagedetector'
+ import { initReactI18next } from 'react-i18next'
+ 
+-import { convertDetectedLanguage } from './languages'
+-import en from './locales/en.json'
+-import fr from './locales/fr.json'
+-import ja from './locales/ja.json'
+-import ru from './locales/ru.json'
+-import vi from './locales/vi.json'
+-import zhTW from './locales/zh-TW.json'
+-import zhCN from './locales/zh.json'
++import { convertDetectedLanguage, toIntlLocale } from './languages'
+ 
+-export const resources = {
+-  en,
+-  zhCN,
+-  fr,
+-  ru,
+-  ja,
+-  vi,
+-  zhTW,
++const localeLoaders = {
++  en: () => import('./locales/en.json'),
++  zhCN: () => import('./locales/zh.json'),
++  fr: () => import('./locales/fr.json'),
++  ru: () => import('./locales/ru.json'),
++  ja: () => import('./locales/ja.json'),
++  vi: () => import('./locales/vi.json'),
++  zhTW: () => import('./locales/zh-TW.json'),
+ } as const
+ 
+-i18n
++const localeBackend: BackendModule = {
++  type: 'backend',
++  init() {},
++  read(language, _namespace, callback) {
++    const load = localeLoaders[language as keyof typeof localeLoaders]
++    if (!load)
++      return callback(new Error(`Unsupported language: ${language}`), false)
++    load().then(
++      (resource) => callback(null, resource.default.translation),
++      (error) => callback(error, false)
++    )
++  },
++}
++
++function syncDocumentLanguage(language: string) {
++  document.documentElement.lang = toIntlLocale(language) || 'en'
++}
++i18n.on('languageChanged', syncDocumentLanguage)
++
++export const i18nReady = i18n
++  .use(localeBackend)
+   .use(LanguageDetector)
+   .use(initReactI18next)
+   .init({
+-    resources,
+     fallbackLng: 'en',
+     supportedLngs: ['en', 'zhCN', 'fr', 'ru', 'ja', 'vi', 'zhTW'],
+     load: 'currentOnly',
 diff --git a/web/src/i18n/locales/en.json b/web/src/i18n/locales/en.json
-index bda09fb..f572ce6 100644
+index bda09fb..432f43d 100644
 --- a/web/src/i18n/locales/en.json
 +++ b/web/src/i18n/locales/en.json
-@@ -4,6 +4,18 @@
+@@ -1,9 +1,23 @@
+ {
+   "translation": {
++    "auth.sessionCheck.title": "Unable to verify your session",
++    "auth.sessionCheck.description": "The connection is temporarily unavailable. Please retry to verify your session.",
+     "360": "360",
      "1000": "1000",
      "10000": "10000",
      "_copy": "_copy",
@@ -753,10 +1722,15 @@ index bda09fb..f572ce6 100644
      ", and": ", and",
      "，and ": ", and ",
 diff --git a/web/src/i18n/locales/fr.json b/web/src/i18n/locales/fr.json
-index b452f33..0419eeb 100644
+index b452f33..62b3a16 100644
 --- a/web/src/i18n/locales/fr.json
 +++ b/web/src/i18n/locales/fr.json
-@@ -4,6 +4,18 @@
+@@ -1,9 +1,23 @@
+ {
+   "translation": {
++    "auth.sessionCheck.title": "Impossible de vérifier votre session",
++    "auth.sessionCheck.description": "La connexion est temporairement indisponible. Réessayez pour vérifier votre session.",
+     "360": "360",
      "1000": "1000",
      "10000": "10000",
      "_copy": "_copie",
@@ -776,10 +1750,15 @@ index b452f33..0419eeb 100644
      ", and": ", et",
      "，and ": " et ",
 diff --git a/web/src/i18n/locales/ja.json b/web/src/i18n/locales/ja.json
-index 214b02c..8b0bcf0 100644
+index 214b02c..368187d 100644
 --- a/web/src/i18n/locales/ja.json
 +++ b/web/src/i18n/locales/ja.json
-@@ -4,6 +4,18 @@
+@@ -1,9 +1,23 @@
+ {
+   "translation": {
++    "auth.sessionCheck.title": "セッションを確認できません",
++    "auth.sessionCheck.description": "接続が一時的に利用できません。再試行してセッションを確認してください。",
+     "360": "360",
      "1000": "1000",
      "10000": "10000",
      "_copy": "_copy",
@@ -799,10 +1778,15 @@ index 214b02c..8b0bcf0 100644
      ", and": "、および",
      "，and ": "、",
 diff --git a/web/src/i18n/locales/ru.json b/web/src/i18n/locales/ru.json
-index 9d98831..02c666a 100644
+index 9d98831..844509e 100644
 --- a/web/src/i18n/locales/ru.json
 +++ b/web/src/i18n/locales/ru.json
-@@ -4,6 +4,18 @@
+@@ -1,9 +1,23 @@
+ {
+   "translation": {
++    "auth.sessionCheck.title": "Не удалось проверить сеанс",
++    "auth.sessionCheck.description": "Соединение временно недоступно. Повторите проверку сеанса.",
+     "360": "360",
      "1000": "1000",
      "10000": "10000",
      "_copy": "_копировать",
@@ -822,10 +1806,15 @@ index 9d98831..02c666a 100644
      ", and": ", и",
      "，and ": " и ",
 diff --git a/web/src/i18n/locales/vi.json b/web/src/i18n/locales/vi.json
-index 68498a0..f5b500e 100644
+index 68498a0..8f22719 100644
 --- a/web/src/i18n/locales/vi.json
 +++ b/web/src/i18n/locales/vi.json
-@@ -4,6 +4,18 @@
+@@ -1,9 +1,23 @@
+ {
+   "translation": {
++    "auth.sessionCheck.title": "Không thể xác minh phiên đăng nhập",
++    "auth.sessionCheck.description": "Kết nối tạm thời không khả dụng. Vui lòng thử lại để xác minh phiên đăng nhập.",
+     "360": "360",
      "1000": "1000",
      "10000": "10000",
      "_copy": "_bản sao",
@@ -845,10 +1834,15 @@ index 68498a0..f5b500e 100644
      ", and": ", và",
      "，and ": " và ",
 diff --git a/web/src/i18n/locales/zh-TW.json b/web/src/i18n/locales/zh-TW.json
-index ab7a867..8d892b7 100644
+index ab7a867..448cd0f 100644
 --- a/web/src/i18n/locales/zh-TW.json
 +++ b/web/src/i18n/locales/zh-TW.json
-@@ -4,6 +4,18 @@
+@@ -1,9 +1,23 @@
+ {
+   "translation": {
++    "auth.sessionCheck.title": "暫時無法驗證工作階段",
++    "auth.sessionCheck.description": "連線暫時無法使用，請重試以驗證工作階段。",
+     "360": "360",
      "1000": "1000",
      "10000": "10000",
      "_copy": "_複製",
@@ -868,10 +1862,15 @@ index ab7a867..8d892b7 100644
      ", and": "，和",
      "，and ": "，並",
 diff --git a/web/src/i18n/locales/zh.json b/web/src/i18n/locales/zh.json
-index 52369e3..370de90 100644
+index 52369e3..96891a1 100644
 --- a/web/src/i18n/locales/zh.json
 +++ b/web/src/i18n/locales/zh.json
-@@ -4,6 +4,18 @@
+@@ -1,9 +1,23 @@
+ {
+   "translation": {
++    "auth.sessionCheck.title": "暂时无法验证会话",
++    "auth.sessionCheck.description": "连接暂时不可用，请重试以验证会话。",
+     "360": "360",
      "1000": "1000",
      "10000": "10000",
      "_copy": "_复制",
@@ -890,6 +1889,66 @@ index 52369e3..370de90 100644
      "，": "，",
      ", and": "，和",
      "，and ": "，并",
+diff --git a/web/src/lib/auth-route.ts b/web/src/lib/auth-route.ts
+new file mode 100644
+index 0000000..599e551
+--- /dev/null
++++ b/web/src/lib/auth-route.ts
+@@ -0,0 +1,42 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++
++import { redirect } from '@tanstack/react-router'
++
++import { resolveAuthentication } from '@/lib/auth-session'
++
++export class AuthenticationCheckError extends Error {
++  constructor(cause?: unknown) {
++    super('Authentication check could not be completed', { cause })
++    this.name = 'AuthenticationCheckError'
++  }
++}
++
++export async function requireRouteAuthentication(href: string): Promise<void> {
++  const outcome = await resolveAuthentication()
++  if (outcome.kind === 'authenticated') return
++  if (outcome.kind === 'anonymous') {
++    throw redirect({ to: '/sign-in', search: { redirect: href } })
++  }
++  // A network failure, throttling or unresolved session race is not a server
++  // verdict that the visitor is anonymous. Preserve the URL and allow retry.
++  throw new AuthenticationCheckError(
++    outcome.kind === 'transient_error' ? outcome.error : outcome.code
++  )
++}
+diff --git a/web/src/lib/frontend-cache.ts b/web/src/lib/frontend-cache.ts
+index 1b5c83b..46b3f68 100644
+--- a/web/src/lib/frontend-cache.ts
++++ b/web/src/lib/frontend-cache.ts
+@@ -23,6 +23,7 @@ const FRONTEND_CACHE_VERSION_KEY = 'newapi:default:cache-version'
+ const PRESERVED_LOCAL_STORAGE_KEYS = new Set([
+   FRONTEND_CACHE_VERSION_KEY,
+   ...Object.values(THEME_STORAGE_KEYS),
++  'i18nextLng',
+   'user',
+   'uid',
+   'aff',
 diff --git a/web/src/lib/site-source.ts b/web/src/lib/site-source.ts
 new file mode 100644
 index 0000000..bca9758
@@ -1047,6 +2106,1008 @@ index 0096a8d..dbb0338 100644
    preset: 'newapi:theme:v1:preset',
    font: 'newapi:theme:v1:font',
    radius: 'newapi:theme:v1:radius',
+diff --git a/web/src/main.tsx b/web/src/main.tsx
+index aef3f7c..2f84cbf 100644
+--- a/web/src/main.tsx
++++ b/web/src/main.tsx
+@@ -31,7 +31,7 @@ import { readCachedStatus, statusQueryOptions } from '@/lib/status-query'
+ import { DirectionProvider } from './context/direction-provider'
+ import { FontProvider } from './context/font-provider'
+ import { ThemeProvider } from './context/theme-provider'
+-import './i18n/config'
++import { i18nReady } from './i18n/config'
+ // Generated Routes
+ import { routeTree } from './routeTree.gen'
+ 
+@@ -100,19 +100,21 @@ if (!rootElement) {
+     /* empty */
+   }
+ })()
+-if (!rootElement.innerHTML) {
+-  const root = ReactDOM.createRoot(rootElement)
+-  root.render(
+-    <StrictMode>
+-      <QueryClientProvider client={queryClient}>
+-        <ThemeProvider>
+-          <FontProvider>
+-            <DirectionProvider>
+-              <RouterProvider router={router} />
+-            </DirectionProvider>
+-          </FontProvider>
+-        </ThemeProvider>
+-      </QueryClientProvider>
+-    </StrictMode>
+-  )
+-}
++void i18nReady.then(() => {
++  if (!rootElement.innerHTML) {
++    const root = ReactDOM.createRoot(rootElement)
++    root.render(
++      <StrictMode>
++        <QueryClientProvider client={queryClient}>
++          <ThemeProvider>
++            <FontProvider>
++              <DirectionProvider>
++                <RouterProvider router={router} />
++              </DirectionProvider>
++            </FontProvider>
++          </ThemeProvider>
++        </QueryClientProvider>
++      </StrictMode>
++    )
++  }
++})
+diff --git a/web/src/routes/_authenticated/channels/index.tsx b/web/src/routes/_authenticated/channels/index.tsx
+index 872e149..2b31cfa 100644
+--- a/web/src/routes/_authenticated/channels/index.tsx
++++ b/web/src/routes/_authenticated/channels/index.tsx
+@@ -16,10 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ import z from 'zod'
+ 
+-import { Channels } from '@/features/channels'
++const Channels = lazyRouteComponent(
++  () => import('@/features/channels'),
++  'Channels'
++)
+ import { ROLE } from '@/lib/roles'
+ import { useAuthStore } from '@/stores/auth-store'
+ 
+diff --git a/web/src/routes/_authenticated/dashboard/$section.tsx b/web/src/routes/_authenticated/dashboard/$section.tsx
+index 3b334ed..67949bf 100644
+--- a/web/src/routes/_authenticated/dashboard/$section.tsx
++++ b/web/src/routes/_authenticated/dashboard/$section.tsx
+@@ -16,16 +16,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
+-
+-import { Dashboard } from '@/features/dashboard'
+ import {
+-  DASHBOARD_SECTION_IDS,
+-  DASHBOARD_DEFAULT_SECTION,
+-} from '@/features/dashboard/section-registry'
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
++
++const Dashboard = lazyRouteComponent(
++  () => import('@/features/dashboard'),
++  'Dashboard'
++)
+ 
+ export const Route = createFileRoute('/_authenticated/dashboard/$section')({
+-  beforeLoad: ({ params }) => {
++  beforeLoad: async ({ params }) => {
++    const { DASHBOARD_SECTION_IDS, DASHBOARD_DEFAULT_SECTION } =
++      await import('@/features/dashboard/section-registry')
+     const validSections = DASHBOARD_SECTION_IDS as unknown as string[]
+     if (!validSections.includes(params.section)) {
+       throw redirect({
+diff --git a/web/src/routes/_authenticated/dashboard/index.tsx b/web/src/routes/_authenticated/dashboard/index.tsx
+index b27bcfe..86cb027 100644
+--- a/web/src/routes/_authenticated/dashboard/index.tsx
++++ b/web/src/routes/_authenticated/dashboard/index.tsx
+@@ -18,10 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { createFileRoute, redirect } from '@tanstack/react-router'
+ 
+-import { DASHBOARD_DEFAULT_SECTION } from '@/features/dashboard/section-registry'
+-
+ export const Route = createFileRoute('/_authenticated/dashboard/')({
+-  beforeLoad: () => {
++  beforeLoad: async () => {
++    const { DASHBOARD_DEFAULT_SECTION } =
++      await import('@/features/dashboard/section-registry')
+     throw redirect({
+       to: '/dashboard/$section',
+       params: { section: DASHBOARD_DEFAULT_SECTION },
+diff --git a/web/src/routes/_authenticated/keys/index.tsx b/web/src/routes/_authenticated/keys/index.tsx
+index 14d885c..86cfef4 100644
+--- a/web/src/routes/_authenticated/keys/index.tsx
++++ b/web/src/routes/_authenticated/keys/index.tsx
+@@ -16,10 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute } from '@tanstack/react-router'
++import { lazyRouteComponent, createFileRoute } from '@tanstack/react-router'
+ import z from 'zod'
+ 
+-import { ApiKeys } from '@/features/keys'
++const ApiKeys = lazyRouteComponent(() => import('@/features/keys'), 'ApiKeys')
+ import { API_KEY_STATUS_OPTIONS } from '@/features/keys/constants'
+ 
+ const apiKeySearchSchema = z.object({
+diff --git a/web/src/routes/_authenticated/models/$section.tsx b/web/src/routes/_authenticated/models/$section.tsx
+index 7017bce..9303ea3 100644
+--- a/web/src/routes/_authenticated/models/$section.tsx
++++ b/web/src/routes/_authenticated/models/$section.tsx
+@@ -16,14 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ import z from 'zod'
+ 
+-import { Models } from '@/features/models'
+-import {
+-  MODELS_SECTION_IDS,
+-  MODELS_DEFAULT_SECTION,
+-} from '@/features/models/section-registry'
++const Models = lazyRouteComponent(() => import('@/features/models'), 'Models')
+ import { ROLE } from '@/lib/roles'
+ import { useAuthStore } from '@/stores/auth-store'
+ 
+@@ -49,7 +49,9 @@ const modelsSearchSchema = z.object({
+ })
+ 
+ export const Route = createFileRoute('/_authenticated/models/$section')({
+-  beforeLoad: ({ params }) => {
++  beforeLoad: async ({ params }) => {
++    const { MODELS_SECTION_IDS, MODELS_DEFAULT_SECTION } =
++      await import('@/features/models/section-registry')
+     const { auth } = useAuthStore.getState()
+ 
+     if (!auth.user || auth.user.role < ROLE.ADMIN) {
+diff --git a/web/src/routes/_authenticated/models/index.tsx b/web/src/routes/_authenticated/models/index.tsx
+index 4485e88..a9fd433 100644
+--- a/web/src/routes/_authenticated/models/index.tsx
++++ b/web/src/routes/_authenticated/models/index.tsx
+@@ -18,12 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { createFileRoute, redirect } from '@tanstack/react-router'
+ 
+-import { MODELS_DEFAULT_SECTION } from '@/features/models/section-registry'
+ import { ROLE } from '@/lib/roles'
+ import { useAuthStore } from '@/stores/auth-store'
+ 
+ export const Route = createFileRoute('/_authenticated/models/')({
+-  beforeLoad: () => {
++  beforeLoad: async () => {
++    const { MODELS_DEFAULT_SECTION } =
++      await import('@/features/models/section-registry')
+     const { auth } = useAuthStore.getState()
+ 
+     if (!auth.user || auth.user.role < ROLE.ADMIN) {
+diff --git a/web/src/routes/_authenticated/oauth/plugin/$key/callback.tsx b/web/src/routes/_authenticated/oauth/plugin/$key/callback.tsx
+index e2a53cb..b76527c 100644
+--- a/web/src/routes/_authenticated/oauth/plugin/$key/callback.tsx
++++ b/web/src/routes/_authenticated/oauth/plugin/$key/callback.tsx
+@@ -16,9 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute } from '@tanstack/react-router'
++import { lazyRouteComponent, createFileRoute } from '@tanstack/react-router'
+ 
+-import { PluginLoginCallback } from '@/features/channels/components/plugin-login-callback'
++const PluginLoginCallback = lazyRouteComponent(
++  () => import('@/features/channels/components/plugin-login-callback'),
++  'PluginLoginCallback'
++)
+ 
+ export const Route = createFileRoute(
+   '/_authenticated/oauth/plugin/$key/callback'
+diff --git a/web/src/routes/_authenticated/playground/index.tsx b/web/src/routes/_authenticated/playground/index.tsx
+index f69ca16..69bf2d3 100644
+--- a/web/src/routes/_authenticated/playground/index.tsx
++++ b/web/src/routes/_authenticated/playground/index.tsx
+@@ -16,10 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ 
+ import { Main } from '@/components/layout'
+-import { Playground } from '@/features/playground'
++const Playground = lazyRouteComponent(
++  () => import('@/features/playground'),
++  'Playground'
++)
+ import { isSidebarModuleEnabled } from '@/lib/nav-modules'
+ 
+ export const Route = createFileRoute('/_authenticated/playground/')({
+diff --git a/web/src/routes/_authenticated/profile/index.tsx b/web/src/routes/_authenticated/profile/index.tsx
+index 5d83c77..d878df7 100644
+--- a/web/src/routes/_authenticated/profile/index.tsx
++++ b/web/src/routes/_authenticated/profile/index.tsx
+@@ -16,9 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute } from '@tanstack/react-router'
++import { lazyRouteComponent, createFileRoute } from '@tanstack/react-router'
+ 
+-import { Profile } from '@/features/profile'
++const Profile = lazyRouteComponent(
++  () => import('@/features/profile'),
++  'Profile'
++)
+ 
+ export const Route = createFileRoute('/_authenticated/profile/')({
+   component: Profile,
+diff --git a/web/src/routes/_authenticated/redemption-codes/index.tsx b/web/src/routes/_authenticated/redemption-codes/index.tsx
+index 877e006..3fd4148 100644
+--- a/web/src/routes/_authenticated/redemption-codes/index.tsx
++++ b/web/src/routes/_authenticated/redemption-codes/index.tsx
+@@ -16,10 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ import z from 'zod'
+ 
+-import { Redemptions } from '@/features/redemption-codes'
++const Redemptions = lazyRouteComponent(
++  () => import('@/features/redemption-codes'),
++  'Redemptions'
++)
+ import { REDEMPTION_FILTER_VALUES } from '@/features/redemption-codes/constants'
+ import { ROLE } from '@/lib/roles'
+ import { useAuthStore } from '@/stores/auth-store'
+diff --git a/web/src/routes/_authenticated/request-processing/index.tsx b/web/src/routes/_authenticated/request-processing/index.tsx
+index f96c371..6d5ef00 100644
+--- a/web/src/routes/_authenticated/request-processing/index.tsx
++++ b/web/src/routes/_authenticated/request-processing/index.tsx
+@@ -16,9 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ 
+-import { RequestProcessing } from '@/features/request-processing'
++const RequestProcessing = lazyRouteComponent(
++  () => import('@/features/request-processing'),
++  'RequestProcessing'
++)
+ import { ROLE } from '@/lib/roles'
+ import { useAuthStore } from '@/stores/auth-store'
+ 
+diff --git a/web/src/routes/_authenticated/route.tsx b/web/src/routes/_authenticated/route.tsx
+index d608b32..4fc520f 100644
+--- a/web/src/routes/_authenticated/route.tsx
++++ b/web/src/routes/_authenticated/route.tsx
+@@ -16,28 +16,20 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import { lazyRouteComponent, createFileRoute } from '@tanstack/react-router'
+ 
+-import { AuthenticatedLayout } from '@/components/layout'
+-import { resolveAuthentication } from '@/lib/auth-session'
+-import { useAuthStore } from '@/stores/auth-store'
++import { AuthenticationError } from '@/components/authentication-error'
++import { requireRouteAuthentication } from '@/lib/auth-route'
++
++const AuthenticatedLayout = lazyRouteComponent(
++  () => import('@/components/layout/components/authenticated-layout'),
++  'AuthenticatedLayout'
++)
+ 
+ export const Route = createFileRoute('/_authenticated')({
+   beforeLoad: async ({ location }) => {
+-    // The root guard may have skipped its refresh because no session hint was
+-    // present. That skip is an optimization for public pages and must not
+-    // decide a protected route, so resolve against the server before
+-    // redirecting. An in-memory session returns without a request.
+-    await resolveAuthentication()
+-
+-    const { auth } = useAuthStore.getState()
+-
+-    if (!auth.user || !auth.accessToken) {
+-      throw redirect({
+-        to: '/sign-in',
+-        search: { redirect: location.href },
+-      })
+-    }
++    await requireRouteAuthentication(location.href)
+   },
+   component: AuthenticatedLayout,
++  errorComponent: AuthenticationError,
+ })
+diff --git a/web/src/routes/_authenticated/security/index.tsx b/web/src/routes/_authenticated/security/index.tsx
+index 23a268d..3144e20 100644
+--- a/web/src/routes/_authenticated/security/index.tsx
++++ b/web/src/routes/_authenticated/security/index.tsx
+@@ -16,9 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute } from '@tanstack/react-router'
++import { lazyRouteComponent, createFileRoute } from '@tanstack/react-router'
+ 
+-import { Security } from '@/features/security'
++const Security = lazyRouteComponent(
++  () => import('@/features/security'),
++  'Security'
++)
+ 
+ export const Route = createFileRoute('/_authenticated/security/')({
+   component: Security,
+diff --git a/web/src/routes/_authenticated/subscriptions/index.tsx b/web/src/routes/_authenticated/subscriptions/index.tsx
+index 550708d..84d07d6 100644
+--- a/web/src/routes/_authenticated/subscriptions/index.tsx
++++ b/web/src/routes/_authenticated/subscriptions/index.tsx
+@@ -16,9 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ 
+-import { Subscriptions } from '@/features/subscriptions'
++const Subscriptions = lazyRouteComponent(
++  () => import('@/features/subscriptions'),
++  'Subscriptions'
++)
+ import { ROLE } from '@/lib/roles'
+ import { useAuthStore } from '@/stores/auth-store'
+ 
+diff --git a/web/src/routes/_authenticated/system-info/index.tsx b/web/src/routes/_authenticated/system-info/index.tsx
+index 324a030..c5dc362 100644
+--- a/web/src/routes/_authenticated/system-info/index.tsx
++++ b/web/src/routes/_authenticated/system-info/index.tsx
+@@ -16,9 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ 
+-import { SystemInfo } from '@/features/system-info'
++const SystemInfo = lazyRouteComponent(
++  () => import('@/features/system-info'),
++  'SystemInfo'
++)
+ import { ROLE } from '@/lib/roles'
+ import { useAuthStore } from '@/stores/auth-store'
+ 
+diff --git a/web/src/routes/_authenticated/system-settings/auth/$section.tsx b/web/src/routes/_authenticated/system-settings/auth/$section.tsx
+index fa60455..4ca1d83 100644
+--- a/web/src/routes/_authenticated/system-settings/auth/$section.tsx
++++ b/web/src/routes/_authenticated/system-settings/auth/$section.tsx
+@@ -16,18 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
+-
+-import { AuthSettings } from '@/features/system-settings/auth'
+ import {
+-  AUTH_DEFAULT_SECTION,
+-  AUTH_SECTION_IDS,
+-} from '@/features/system-settings/auth/section-registry.tsx'
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
++
++const AuthSettings = lazyRouteComponent(
++  () => import('@/features/system-settings/auth'),
++  'AuthSettings'
++)
+ 
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/auth/$section'
+ )({
+-  beforeLoad: ({ params }) => {
++  beforeLoad: async ({ params }) => {
++    const { AUTH_DEFAULT_SECTION, AUTH_SECTION_IDS } =
++      await import('@/features/system-settings/auth/section-registry.tsx')
+     const validSections = AUTH_SECTION_IDS as unknown as string[]
+     if (!validSections.includes(params.section)) {
+       throw redirect({
+diff --git a/web/src/routes/_authenticated/system-settings/auth/index.tsx b/web/src/routes/_authenticated/system-settings/auth/index.tsx
+index 089d665..1479657 100644
+--- a/web/src/routes/_authenticated/system-settings/auth/index.tsx
++++ b/web/src/routes/_authenticated/system-settings/auth/index.tsx
+@@ -18,10 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { createFileRoute, redirect } from '@tanstack/react-router'
+ 
+-import { AUTH_DEFAULT_SECTION } from '@/features/system-settings/auth/section-registry.tsx'
+-
+ export const Route = createFileRoute('/_authenticated/system-settings/auth/')({
+-  beforeLoad: () => {
++  beforeLoad: async () => {
++    const { AUTH_DEFAULT_SECTION } =
++      await import('@/features/system-settings/auth/section-registry.tsx')
+     throw redirect({
+       to: '/system-settings/auth/$section',
+       params: { section: AUTH_DEFAULT_SECTION },
+diff --git a/web/src/routes/_authenticated/system-settings/billing/$section.tsx b/web/src/routes/_authenticated/system-settings/billing/$section.tsx
+index a94e57d..6e3fb3b 100644
+--- a/web/src/routes/_authenticated/system-settings/billing/$section.tsx
++++ b/web/src/routes/_authenticated/system-settings/billing/$section.tsx
+@@ -16,18 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
+-
+-import { BillingSettings } from '@/features/system-settings/billing'
+ import {
+-  BILLING_DEFAULT_SECTION,
+-  BILLING_SECTION_IDS,
+-} from '@/features/system-settings/billing/section-registry.tsx'
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
++
++const BillingSettings = lazyRouteComponent(
++  () => import('@/features/system-settings/billing'),
++  'BillingSettings'
++)
+ 
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/billing/$section'
+ )({
+-  beforeLoad: ({ params }) => {
++  beforeLoad: async ({ params }) => {
++    const { BILLING_DEFAULT_SECTION, BILLING_SECTION_IDS } =
++      await import('@/features/system-settings/billing/section-registry.tsx')
+     const validSections = BILLING_SECTION_IDS as unknown as string[]
+     if (!validSections.includes(params.section)) {
+       throw redirect({
+diff --git a/web/src/routes/_authenticated/system-settings/billing/index.tsx b/web/src/routes/_authenticated/system-settings/billing/index.tsx
+index 8ffe363..c517069 100644
+--- a/web/src/routes/_authenticated/system-settings/billing/index.tsx
++++ b/web/src/routes/_authenticated/system-settings/billing/index.tsx
+@@ -18,12 +18,12 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { createFileRoute, redirect } from '@tanstack/react-router'
+ 
+-import { BILLING_DEFAULT_SECTION } from '@/features/system-settings/billing/section-registry.tsx'
+-
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/billing/'
+ )({
+-  beforeLoad: () => {
++  beforeLoad: async () => {
++    const { BILLING_DEFAULT_SECTION } =
++      await import('@/features/system-settings/billing/section-registry.tsx')
+     throw redirect({
+       to: '/system-settings/billing/$section',
+       params: { section: BILLING_DEFAULT_SECTION },
+diff --git a/web/src/routes/_authenticated/system-settings/content/$section.tsx b/web/src/routes/_authenticated/system-settings/content/$section.tsx
+index 0e28d0e..81f974f 100644
+--- a/web/src/routes/_authenticated/system-settings/content/$section.tsx
++++ b/web/src/routes/_authenticated/system-settings/content/$section.tsx
+@@ -16,18 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
+-
+-import { ContentSettings } from '@/features/system-settings/content'
+ import {
+-  CONTENT_DEFAULT_SECTION,
+-  CONTENT_SECTION_IDS,
+-} from '@/features/system-settings/content/section-registry.tsx'
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
++
++const ContentSettings = lazyRouteComponent(
++  () => import('@/features/system-settings/content'),
++  'ContentSettings'
++)
+ 
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/content/$section'
+ )({
+-  beforeLoad: ({ params }) => {
++  beforeLoad: async ({ params }) => {
++    const { CONTENT_DEFAULT_SECTION, CONTENT_SECTION_IDS } =
++      await import('@/features/system-settings/content/section-registry.tsx')
+     const validSections = CONTENT_SECTION_IDS as unknown as string[]
+     if (!validSections.includes(params.section)) {
+       throw redirect({
+diff --git a/web/src/routes/_authenticated/system-settings/content/index.tsx b/web/src/routes/_authenticated/system-settings/content/index.tsx
+index c22a612..17f2964 100644
+--- a/web/src/routes/_authenticated/system-settings/content/index.tsx
++++ b/web/src/routes/_authenticated/system-settings/content/index.tsx
+@@ -18,12 +18,12 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { createFileRoute, redirect } from '@tanstack/react-router'
+ 
+-import { CONTENT_DEFAULT_SECTION } from '@/features/system-settings/content/section-registry.tsx'
+-
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/content/'
+ )({
+-  beforeLoad: () => {
++  beforeLoad: async () => {
++    const { CONTENT_DEFAULT_SECTION } =
++      await import('@/features/system-settings/content/section-registry.tsx')
+     throw redirect({
+       to: '/system-settings/content/$section',
+       params: { section: CONTENT_DEFAULT_SECTION },
+diff --git a/web/src/routes/_authenticated/system-settings/models/$section.tsx b/web/src/routes/_authenticated/system-settings/models/$section.tsx
+index 9403047..4f23eee 100644
+--- a/web/src/routes/_authenticated/system-settings/models/$section.tsx
++++ b/web/src/routes/_authenticated/system-settings/models/$section.tsx
+@@ -16,18 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
+-
+-import { ModelSettings } from '@/features/system-settings/models'
+ import {
+-  MODELS_DEFAULT_SECTION,
+-  MODELS_SECTION_IDS,
+-} from '@/features/system-settings/models/section-registry.tsx'
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
++
++const ModelSettings = lazyRouteComponent(
++  () => import('@/features/system-settings/models'),
++  'ModelSettings'
++)
+ 
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/models/$section'
+ )({
+-  beforeLoad: ({ params }) => {
++  beforeLoad: async ({ params }) => {
++    const { MODELS_DEFAULT_SECTION, MODELS_SECTION_IDS } =
++      await import('@/features/system-settings/models/section-registry.tsx')
+     if (params.section === 'channel-affinity') {
+       throw redirect({
+         to: '/system-settings/request-policies/$section',
+diff --git a/web/src/routes/_authenticated/system-settings/models/index.tsx b/web/src/routes/_authenticated/system-settings/models/index.tsx
+index bc11388..40553d1 100644
+--- a/web/src/routes/_authenticated/system-settings/models/index.tsx
++++ b/web/src/routes/_authenticated/system-settings/models/index.tsx
+@@ -18,11 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { createFileRoute, redirect } from '@tanstack/react-router'
+ 
+-import { MODELS_DEFAULT_SECTION } from '@/features/system-settings/models/section-registry.tsx'
+-
+ export const Route = createFileRoute('/_authenticated/system-settings/models/')(
+   {
+-    beforeLoad: () => {
++    beforeLoad: async () => {
++      const { MODELS_DEFAULT_SECTION } =
++        await import('@/features/system-settings/models/section-registry.tsx')
+       throw redirect({
+         to: '/system-settings/models/$section',
+         params: { section: MODELS_DEFAULT_SECTION },
+diff --git a/web/src/routes/_authenticated/system-settings/operations/$section.tsx b/web/src/routes/_authenticated/system-settings/operations/$section.tsx
+index a8ce042..f43d7f7 100644
+--- a/web/src/routes/_authenticated/system-settings/operations/$section.tsx
++++ b/web/src/routes/_authenticated/system-settings/operations/$section.tsx
+@@ -16,18 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
+-
+-import { OperationsSettings } from '@/features/system-settings/operations'
+ import {
+-  OPERATIONS_DEFAULT_SECTION,
+-  OPERATIONS_SECTION_IDS,
+-} from '@/features/system-settings/operations/section-registry.tsx'
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
++
++const OperationsSettings = lazyRouteComponent(
++  () => import('@/features/system-settings/operations'),
++  'OperationsSettings'
++)
+ 
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/operations/$section'
+ )({
+-  beforeLoad: ({ params }) => {
++  beforeLoad: async ({ params }) => {
++    const { OPERATIONS_DEFAULT_SECTION, OPERATIONS_SECTION_IDS } =
++      await import('@/features/system-settings/operations/section-registry.tsx')
+     if (params.section === 'monitoring') {
+       throw redirect({
+         to: '/system-settings/request-policies/$section',
+diff --git a/web/src/routes/_authenticated/system-settings/operations/index.tsx b/web/src/routes/_authenticated/system-settings/operations/index.tsx
+index 70d2b7e..ab959c4 100644
+--- a/web/src/routes/_authenticated/system-settings/operations/index.tsx
++++ b/web/src/routes/_authenticated/system-settings/operations/index.tsx
+@@ -18,12 +18,12 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { createFileRoute, redirect } from '@tanstack/react-router'
+ 
+-import { OPERATIONS_DEFAULT_SECTION } from '@/features/system-settings/operations/section-registry.tsx'
+-
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/operations/'
+ )({
+-  beforeLoad: () => {
++  beforeLoad: async () => {
++    const { OPERATIONS_DEFAULT_SECTION } =
++      await import('@/features/system-settings/operations/section-registry.tsx')
+     throw redirect({
+       to: '/system-settings/operations/$section',
+       params: { section: OPERATIONS_DEFAULT_SECTION },
+diff --git a/web/src/routes/_authenticated/system-settings/request-policies/$section.tsx b/web/src/routes/_authenticated/system-settings/request-policies/$section.tsx
+index 4332504..f8a866a 100644
+--- a/web/src/routes/_authenticated/system-settings/request-policies/$section.tsx
++++ b/web/src/routes/_authenticated/system-settings/request-policies/$section.tsx
+@@ -16,15 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ 
+-import { RequestPolicies } from '@/features/system-settings/request-policies'
+-import { POLICY_SECTION_IDS } from '@/features/system-settings/request-policies/section-registry'
++const RequestPolicies = lazyRouteComponent(
++  () => import('@/features/system-settings/request-policies'),
++  'RequestPolicies'
++)
+ 
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/request-policies/$section'
+ )({
+-  beforeLoad: ({ params }) => {
++  beforeLoad: async ({ params }) => {
++    const { POLICY_SECTION_IDS } =
++      await import('@/features/system-settings/request-policies/section-registry')
+     // Sensitive words are a request processing instance now.
+     if (params.section === 'filtering') {
+       throw redirect({ to: '/request-processing', replace: true })
+diff --git a/web/src/routes/_authenticated/system-settings/route.tsx b/web/src/routes/_authenticated/system-settings/route.tsx
+index 081b81a..ffbe182 100644
+--- a/web/src/routes/_authenticated/system-settings/route.tsx
++++ b/web/src/routes/_authenticated/system-settings/route.tsx
+@@ -16,9 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ 
+-import { SystemSettings } from '@/features/system-settings'
++const SystemSettings = lazyRouteComponent(
++  () => import('@/features/system-settings'),
++  'SystemSettings'
++)
+ import { ROLE } from '@/lib/roles'
+ import { useAuthStore } from '@/stores/auth-store'
+ 
+diff --git a/web/src/routes/_authenticated/system-settings/security/$section.tsx b/web/src/routes/_authenticated/system-settings/security/$section.tsx
+index 183a8e4..398c80a 100644
+--- a/web/src/routes/_authenticated/system-settings/security/$section.tsx
++++ b/web/src/routes/_authenticated/system-settings/security/$section.tsx
+@@ -16,18 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
+-
+-import { SecuritySettings } from '@/features/system-settings/security'
+ import {
+-  SECURITY_DEFAULT_SECTION,
+-  SECURITY_SECTION_IDS,
+-} from '@/features/system-settings/security/section-registry.tsx'
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
++
++const SecuritySettings = lazyRouteComponent(
++  () => import('@/features/system-settings/security'),
++  'SecuritySettings'
++)
+ 
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/security/$section'
+ )({
+-  beforeLoad: ({ params }) => {
++  beforeLoad: async ({ params }) => {
++    const { SECURITY_DEFAULT_SECTION, SECURITY_SECTION_IDS } =
++      await import('@/features/system-settings/security/section-registry.tsx')
+     // Sensitive words are a request processing instance now.
+     if (params.section === 'sensitive-words') {
+       throw redirect({ to: '/request-processing', replace: true })
+diff --git a/web/src/routes/_authenticated/system-settings/security/index.tsx b/web/src/routes/_authenticated/system-settings/security/index.tsx
+index 40a1d92..a0fb944 100644
+--- a/web/src/routes/_authenticated/system-settings/security/index.tsx
++++ b/web/src/routes/_authenticated/system-settings/security/index.tsx
+@@ -18,12 +18,12 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { createFileRoute, redirect } from '@tanstack/react-router'
+ 
+-import { SECURITY_DEFAULT_SECTION } from '@/features/system-settings/security/section-registry.tsx'
+-
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/security/'
+ )({
+-  beforeLoad: () => {
++  beforeLoad: async () => {
++    const { SECURITY_DEFAULT_SECTION } =
++      await import('@/features/system-settings/security/section-registry.tsx')
+     throw redirect({
+       to: '/system-settings/security/$section',
+       params: { section: SECURITY_DEFAULT_SECTION },
+diff --git a/web/src/routes/_authenticated/system-settings/site/$section.tsx b/web/src/routes/_authenticated/system-settings/site/$section.tsx
+index 20c57fb..c59e7aa 100644
+--- a/web/src/routes/_authenticated/system-settings/site/$section.tsx
++++ b/web/src/routes/_authenticated/system-settings/site/$section.tsx
+@@ -16,18 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
+-
+-import { SiteSettings } from '@/features/system-settings/site'
+ import {
+-  SITE_DEFAULT_SECTION,
+-  SITE_SECTION_IDS,
+-} from '@/features/system-settings/site/section-registry.tsx'
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
++
++const SiteSettings = lazyRouteComponent(
++  () => import('@/features/system-settings/site'),
++  'SiteSettings'
++)
+ 
+ export const Route = createFileRoute(
+   '/_authenticated/system-settings/site/$section'
+ )({
+-  beforeLoad: ({ params }) => {
++  beforeLoad: async ({ params }) => {
++    const { SITE_DEFAULT_SECTION, SITE_SECTION_IDS } =
++      await import('@/features/system-settings/site/section-registry.tsx')
+     const validSections = SITE_SECTION_IDS as unknown as string[]
+     if (!validSections.includes(params.section)) {
+       throw redirect({
+diff --git a/web/src/routes/_authenticated/system-settings/site/index.tsx b/web/src/routes/_authenticated/system-settings/site/index.tsx
+index edd4b59..8376a16 100644
+--- a/web/src/routes/_authenticated/system-settings/site/index.tsx
++++ b/web/src/routes/_authenticated/system-settings/site/index.tsx
+@@ -18,10 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { createFileRoute, redirect } from '@tanstack/react-router'
+ 
+-import { SITE_DEFAULT_SECTION } from '@/features/system-settings/site/section-registry.tsx'
+-
+ export const Route = createFileRoute('/_authenticated/system-settings/site/')({
+-  beforeLoad: () => {
++  beforeLoad: async () => {
++    const { SITE_DEFAULT_SECTION } =
++      await import('@/features/system-settings/site/section-registry.tsx')
+     throw redirect({
+       to: '/system-settings/site/$section',
+       params: { section: SITE_DEFAULT_SECTION },
+diff --git a/web/src/routes/_authenticated/task-plugins/index.tsx b/web/src/routes/_authenticated/task-plugins/index.tsx
+index d8dbb8a..01e960e 100644
+--- a/web/src/routes/_authenticated/task-plugins/index.tsx
++++ b/web/src/routes/_authenticated/task-plugins/index.tsx
+@@ -16,9 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ 
+-import { TaskPlugins } from '@/features/task-plugins'
++const TaskPlugins = lazyRouteComponent(
++  () => import('@/features/task-plugins'),
++  'TaskPlugins'
++)
+ import { taskPluginsSearchSchema } from '@/features/task-plugins/lib/plugin-kinds'
+ import { ROLE } from '@/lib/roles'
+ import { useAuthStore } from '@/stores/auth-store'
+diff --git a/web/src/routes/_authenticated/usage-logs/$section.tsx b/web/src/routes/_authenticated/usage-logs/$section.tsx
+index 6361def..2e9f780 100644
+--- a/web/src/routes/_authenticated/usage-logs/$section.tsx
++++ b/web/src/routes/_authenticated/usage-logs/$section.tsx
+@@ -16,21 +16,27 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ import z from 'zod'
+ 
+-import { UsageLogs } from '@/features/usage-logs'
+-import {
+-  isUsageLogsSectionId,
+-  USAGE_LOGS_DEFAULT_SECTION,
+-} from '@/features/usage-logs/section-registry'
++const UsageLogs = lazyRouteComponent(
++  () => import('@/features/usage-logs'),
++  'UsageLogs'
++)
+ 
+ const logTypeValues = ['0', '1', '2', '3', '4', '5', '6', '7'] as const
+ const logTypeSearchSchema = z
+-  .preprocess((value) => {
+-    if (value == null || value === '') return undefined
+-    return Array.isArray(value) ? value : [value]
+-  }, z.array(z.enum(logTypeValues)).optional())
++  .preprocess(
++    (value) => {
++      if (value == null || value === '') return undefined
++      return Array.isArray(value) ? value : [value]
++    },
++    z.array(z.enum(logTypeValues)).optional()
++  )
+   .catch([])
+ 
+ const usageLogsSearchSchema = z.object({
+@@ -50,7 +56,9 @@ const usageLogsSearchSchema = z.object({
+ })
+ 
+ export const Route = createFileRoute('/_authenticated/usage-logs/$section')({
+-  beforeLoad: ({ params, search }) => {
++  beforeLoad: async ({ params, search }) => {
++    const { isUsageLogsSectionId, USAGE_LOGS_DEFAULT_SECTION } =
++      await import('@/features/usage-logs/section-registry')
+     if (!isUsageLogsSectionId(params.section)) {
+       throw redirect({
+         to: '/usage-logs/$section',
+diff --git a/web/src/routes/_authenticated/usage-logs/audit.tsx b/web/src/routes/_authenticated/usage-logs/audit.tsx
+index 74e331f..149c28e 100644
+--- a/web/src/routes/_authenticated/usage-logs/audit.tsx
++++ b/web/src/routes/_authenticated/usage-logs/audit.tsx
+@@ -16,9 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute } from '@tanstack/react-router'
++import { lazyRouteComponent, createFileRoute } from '@tanstack/react-router'
+ 
+-import { AuditLogs } from '@/features/usage-logs/audit'
++const AuditLogs = lazyRouteComponent(
++  () => import('@/features/usage-logs/audit'),
++  'AuditLogs'
++)
+ 
+ export const Route = createFileRoute('/_authenticated/usage-logs/audit')({
+   component: AuditLogs,
+diff --git a/web/src/routes/_authenticated/usage-logs/index.tsx b/web/src/routes/_authenticated/usage-logs/index.tsx
+index 502a762..26045f3 100644
+--- a/web/src/routes/_authenticated/usage-logs/index.tsx
++++ b/web/src/routes/_authenticated/usage-logs/index.tsx
+@@ -18,10 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { createFileRoute, redirect } from '@tanstack/react-router'
+ 
+-import { USAGE_LOGS_DEFAULT_SECTION } from '@/features/usage-logs/section-registry'
+-
+ export const Route = createFileRoute('/_authenticated/usage-logs/')({
+-  beforeLoad: () => {
++  beforeLoad: async () => {
++    const { USAGE_LOGS_DEFAULT_SECTION } =
++      await import('@/features/usage-logs/section-registry')
+     throw redirect({
+       to: '/usage-logs/$section',
+       params: { section: USAGE_LOGS_DEFAULT_SECTION },
+diff --git a/web/src/routes/_authenticated/users/index.tsx b/web/src/routes/_authenticated/users/index.tsx
+index 2a5ecec..834772c 100644
+--- a/web/src/routes/_authenticated/users/index.tsx
++++ b/web/src/routes/_authenticated/users/index.tsx
+@@ -16,10 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute, redirect } from '@tanstack/react-router'
++import {
++  lazyRouteComponent,
++  createFileRoute,
++  redirect,
++} from '@tanstack/react-router'
+ import z from 'zod'
+ 
+-import { Users } from '@/features/users'
++const Users = lazyRouteComponent(() => import('@/features/users'), 'Users')
+ import { ROLE } from '@/lib/roles'
+ import { useAuthStore } from '@/stores/auth-store'
+ 
+diff --git a/web/src/routes/_authenticated/wallet/index.tsx b/web/src/routes/_authenticated/wallet/index.tsx
+index 6feec0e..b18743b 100644
+--- a/web/src/routes/_authenticated/wallet/index.tsx
++++ b/web/src/routes/_authenticated/wallet/index.tsx
+@@ -16,10 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ 
+ For commercial licensing, please contact support@quantumnous.com
+ */
+-import { createFileRoute } from '@tanstack/react-router'
++import { lazyRouteComponent, createFileRoute } from '@tanstack/react-router'
+ import { z } from 'zod'
+ 
+-import { Wallet } from '@/features/wallet'
++const Wallet = lazyRouteComponent(() => import('@/features/wallet'), 'Wallet')
+ 
+ const walletSearchSchema = z.object({
+   show_history: z.boolean().optional(),
 diff --git a/web/src/styles/index.css b/web/src/styles/index.css
 index 9d719e2..e447317 100644
 --- a/web/src/styles/index.css
@@ -1063,10 +3124,10 @@ index 9d719e2..e447317 100644
  @layer base {
 diff --git a/web/src/styles/theme-skins.css b/web/src/styles/theme-skins.css
 new file mode 100644
-index 0000000..b17ac7d
+index 0000000..7cc9123
 --- /dev/null
 +++ b/web/src/styles/theme-skins.css
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,364 @@
 +/*
 +Copyright (C) 2023-2026 QuantumNous
 +
@@ -1164,6 +3225,10 @@ index 0000000..b17ac7d
 +  --brand-pill: oklch(0.205 0 0);
 +}
 +.dark [data-theme-skin='mono'] {
++  --brand-glow-1: oklch(0.45 0 0 / 55%);
++  --brand-glow-2: oklch(0.6 0 0 / 45%);
++  --brand-glow-3: oklch(0.75 0 0 / 35%);
++  --app-header-height: 4rem;
 +  --primary: oklch(0.985 0 0);
 +  --primary-foreground: oklch(0.145 0 0);
 +  --secondary: oklch(0.32 0 0);
@@ -1201,7 +3266,8 @@ index 0000000..b17ac7d
 +  box-shadow: none;
 +}
 +@media (prefers-reduced-motion: no-preference) and (min-width: 641px) {
-+  [data-theme-skin='mono'] [data-slot='card']:not([data-card-hover='false']):hover {
++  [data-theme-skin='mono']
++    [data-slot='card']:not([data-card-hover='false']):hover {
 +    transform: none;
 +    box-shadow: none;
 +  }
@@ -1215,6 +3281,8 @@ index 0000000..b17ac7d
 +/* Translucent cards over a soft aurora wash, generous rounding. Designed
 +   dark-first; the light variant keeps the same geometry with a paler wash. */
 +:where(html:not(.dark)) [data-theme-skin='aurora'] {
++  --card: oklch(1 0 0 / 72%);
++  --sidebar: oklch(0.98 0.015 275 / 80%);
 +  --primary: oklch(0.58 0.2 285);
 +  --primary-foreground: oklch(0.99 0 0);
 +  --secondary: oklch(0.93 0.04 230);
@@ -1238,6 +3306,12 @@ index 0000000..b17ac7d
 +  --brand-pill: oklch(0.58 0.2 285);
 +}
 +.dark [data-theme-skin='aurora'] {
++  --brand-glow-1: oklch(0.62 0.22 290 / 75%);
++  --brand-glow-2: oklch(0.72 0.16 200 / 60%);
++  --brand-glow-3: oklch(0.66 0.19 330 / 45%);
++  --brand-gradient-from: oklch(0.68 0.19 290);
++  --brand-gradient-via: oklch(0.72 0.15 240);
++  --brand-gradient-to: oklch(0.76 0.14 195);
 +  --background: oklch(0.21 0.02 275);
 +  --card: oklch(0.27 0.025 275 / 72%);
 +  --popover: oklch(0.29 0.025 275);
@@ -1253,13 +3327,24 @@ index 0000000..b17ac7d
 +  --skin-wash-2: oklch(0.65 0.18 205 / 26%);
 +  --brand-pill: oklch(0.78 0.15 290);
 +}
-+/* The wash lives on <body> so it sits behind the whole shell, including the
-+   sidebar, and never interferes with scroll containers. */
-+body[data-theme-skin='aurora'] {
++/* Paint on the actual layout canvas; opaque inner shells must not cover it. */
++[data-theme-skin='aurora'] [data-skin-canvas='public'],
++[data-theme-skin='aurora'] .skin-app-canvas {
 +  background-image:
-+    radial-gradient(60rem 40rem at 85% -10%, var(--skin-wash-1), transparent 65%),
-+    radial-gradient(50rem 36rem at -10% 110%, var(--skin-wash-2), transparent 62%);
++    radial-gradient(
++      60rem 40rem at 85% -10%,
++      var(--skin-wash-1),
++      transparent 65%
++    ),
++    radial-gradient(
++      50rem 36rem at -10% 110%,
++      var(--skin-wash-2),
++      transparent 62%
++    );
 +  background-attachment: fixed;
++}
++[data-theme-skin='aurora'] [data-slot='sidebar-inset'] {
++  background: transparent;
 +}
 +[data-theme-skin='aurora'] [data-slot='card'],
 +[data-theme-skin='aurora'] [data-slot='sidebar-container'] {
@@ -1309,6 +3394,9 @@ index 0000000..b17ac7d
 +  --brand-pill: oklch(0.44 0.06 55);
 +}
 +.dark [data-theme-skin='paper'] {
++  --brand-glow-1: oklch(0.62 0.08 70 / 45%);
++  --brand-glow-2: oklch(0.55 0.07 90 / 35%);
++  --brand-glow-3: oklch(0.65 0.06 55 / 25%);
 +  --background: oklch(0.21 0.012 70);
 +  --foreground: oklch(0.93 0.012 85);
 +  --card: oklch(0.25 0.012 70);
@@ -1361,24 +3449,46 @@ index 0000000..b17ac7d
 +body[data-theme-skin='paper']:not([data-theme-radius]) {
 +  --radius: 0.25rem;
 +}
-diff --git a/web/src/styles/theme.css b/web/src/styles/theme.css
-index 8966c4f..7971cf5 100644
---- a/web/src/styles/theme.css
-+++ b/web/src/styles/theme.css
-@@ -135,6 +135,16 @@ For commercial licensing, please contact support@quantumnous.com
-   --chart-3: oklch(0.7 0.12 280);
-   --chart-4: oklch(0.68 0.19 325);
-   --chart-5: oklch(0.68 0.16 155);
-+  /* Landing-page brand accents. Extracted from hero/CTA so interface skins can
-+     restyle the marketing surfaces too; the values below reproduce the
-+     original hard-coded gradients. */
-+  --brand-glow-1: oklch(0.72 0.18 250 / 80%);
-+  --brand-glow-2: oklch(0.65 0.15 200 / 60%);
-+  --brand-glow-3: oklch(0.7 0.12 280 / 40%);
-+  --brand-gradient-from: oklch(0.707 0.165 254);
-+  --brand-gradient-via: oklch(0.702 0.183 293);
-+  --brand-gradient-to: oklch(0.627 0.265 303);
-+  --brand-pill: oklch(0.623 0.214 259);
-   --overview-accent-1: oklch(0.72 0.18 250);
-   --overview-accent-2: oklch(0.65 0.15 200);
-   --overview-accent-3: oklch(0.7 0.12 280);
++
++/* Shared marketing hooks retain the original Tailwind classes. Only named
++   custom skins override them; official keeps its exact light/dark colors,
++   gradient interpolation and independently tuned Hero/CTA glow values. */
++:where(
++    [data-theme-skin='mono'],
++    [data-theme-skin='aurora'],
++    [data-theme-skin='paper']
++  )
++  [data-skin-part='hero-pill'] {
++  border-color: color-mix(in oklch, var(--brand-pill) 20%, transparent);
++  background-color: color-mix(in oklch, var(--brand-pill) 5%, transparent);
++  color: var(--brand-pill);
++}
++:where(
++    [data-theme-skin='mono'],
++    [data-theme-skin='aurora'],
++    [data-theme-skin='paper']
++  )
++  [data-skin-part='hero-ping'] {
++  background-color: var(--brand-gradient-from);
++}
++:where(
++    [data-theme-skin='mono'],
++    [data-theme-skin='aurora'],
++    [data-theme-skin='paper']
++  )
++  [data-skin-part='hero-dot'] {
++  background-color: var(--brand-pill);
++}
++:where(
++    [data-theme-skin='mono'],
++    [data-theme-skin='aurora'],
++    [data-theme-skin='paper']
++  )
++  [data-skin-part='brand-gradient'] {
++  background-image: linear-gradient(
++    to right,
++    var(--brand-gradient-from),
++    var(--brand-gradient-via),
++    var(--brand-gradient-to)
++  );
++}
