@@ -582,10 +582,10 @@ index bf38792..425073f 100644
            </div>
          </SidebarProvider>
 diff --git a/web/src/components/layout/components/footer.tsx b/web/src/components/layout/components/footer.tsx
-index 438fc6c..d6ff93e 100644
+index 438fc6c..eaa0ffc 100644
 --- a/web/src/components/layout/components/footer.tsx
 +++ b/web/src/components/layout/components/footer.tsx
-@@ -16,293 +16,5 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+@@ -16,215 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
  
  For commercial licensing, please contact support@quantumnous.com
  */
@@ -594,9 +594,10 @@ index 438fc6c..d6ff93e 100644
 -import { useTranslation } from 'react-i18next'
  
 -import { useStatus } from '@/hooks/use-status'
--import { useSystemConfig } from '@/hooks/use-system-config'
--import { cn } from '@/lib/utils'
--
++import { SiteCopyright, SiteCopyrightLinks } from '@/components/site-copyright'
+ import { useSystemConfig } from '@/hooks/use-system-config'
+ import { cn } from '@/lib/utils'
+ 
 -interface FooterLink {
 -  text: string
 -  href: string
@@ -607,14 +608,15 @@ index 438fc6c..d6ff93e 100644
 -  links: FooterLink[]
 -}
 -
--interface FooterProps {
+ interface FooterProps {
 -  logo?: string
 -  name?: string
 -  columns?: FooterColumnProps[]
 -  copyright?: string
--  className?: string
--}
--
++  compact?: boolean
+   className?: string
+ }
+ 
 -const NEW_API_FOOTER_ATTRIBUTION_KEY = [
 -  'footer',
 -  'new' + 'api',
@@ -722,7 +724,7 @@ index 438fc6c..d6ff93e 100644
 -  )
 -}
 -
--export function Footer(props: FooterProps) {
+ export function Footer(props: FooterProps) {
 -  const { t } = useTranslation()
 -  const {
 -    systemName,
@@ -792,33 +794,32 @@ index 438fc6c..d6ff93e 100644
 -    ],
 -    [t]
 -  )
--
++  const { footerHtml } = useSystemConfig()
+ 
 -  const displayColumns = props.columns ?? fallbackColumns
 -
 -  if (footerHtml) {
--    return (
--      <footer
--        className={cn(
--          'border-border/40 relative z-10 border-t',
--          props.className
--        )}
--      >
--        <div className='mx-auto w-full max-w-6xl px-6 py-5'>
--          <div className='bg-muted/20 border-border/50 flex flex-col items-center justify-between gap-4 rounded-2xl border px-4 py-4 backdrop-blur-sm sm:flex-row sm:px-5'>
--            <div
--              className='custom-footer text-muted-foreground min-w-0 text-center text-sm sm:text-left'
--              dangerouslySetInnerHTML={{ __html: footerHtml }}
--            />
--            <div className='border-border/60 text-muted-foreground/45 flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t pt-4 text-xs sm:w-auto sm:justify-end sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5'>
++  if (footerHtml?.trim()) {
+     return (
+       <footer
++        data-testid='site-copyright'
+         className={cn(
+           'border-border/40 relative z-10 border-t',
+           props.className
+@@ -237,8 +45,7 @@ export function Footer(props: FooterProps) {
+               dangerouslySetInnerHTML={{ __html: footerHtml }}
+             />
+             <div className='border-border/60 text-muted-foreground/45 flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t pt-4 text-xs sm:w-auto sm:justify-end sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5'>
 -              <LegalLinks />
 -              <ProjectAttribution currentYear={currentYear} inline />
--            </div>
--          </div>
--        </div>
--      </footer>
--    )
--  }
--
++              <SiteCopyrightLinks />
+             </div>
+           </div>
+         </div>
+@@ -246,63 +53,5 @@ export function Footer(props: FooterProps) {
+     )
+   }
+ 
 -  return (
 -    <footer
 -      className={cn('border-border/40 relative z-10 border-t', props.className)}
@@ -878,8 +879,8 @@ index 438fc6c..d6ff93e 100644
 -      </div>
 -    </footer>
 -  )
--}
-+export { SiteCopyright as Footer } from '@/components/site-copyright'
++  return <SiteCopyright compact={props.compact} className={props.className} />
+ }
 diff --git a/web/src/components/layout/components/public-header.tsx b/web/src/components/layout/components/public-header.tsx
 index dd4b0b0..49e72e5 100644
 --- a/web/src/components/layout/components/public-header.tsx
@@ -1031,16 +1032,14 @@ index dd4b0b0..49e72e5 100644
                  to={isAuthenticated ? '/dashboard' : '/sign-in'}
                  onClick={() => setMobileOpen(false)}
 diff --git a/web/src/components/layout/components/public-layout.tsx b/web/src/components/layout/components/public-layout.tsx
-index bcb65db..bb83e1f 100644
+index bcb65db..fc0c121 100644
 --- a/web/src/components/layout/components/public-layout.tsx
 +++ b/web/src/components/layout/components/public-layout.tsx
-@@ -16,11 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
- 
+@@ -17,10 +17,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
  For commercial licensing, please contact support@quantumnous.com
  */
-+import { SiteCopyright } from '@/components/site-copyright'
-+
  import type { TopNavLink } from '../types'
++import { Footer } from './footer'
  import { PublicHeader, type PublicHeaderProps } from './public-header'
  
  type PublicLayoutProps = {
@@ -1049,7 +1048,7 @@ index bcb65db..bb83e1f 100644
    showMainContainer?: boolean
    navContent?: React.ReactNode
    headerProps?: Omit<PublicHeaderProps, 'navContent'>
-@@ -34,7 +37,10 @@ type PublicLayoutProps = {
+@@ -34,7 +36,10 @@ type PublicLayoutProps = {
  
  export function PublicLayout(props: PublicLayoutProps) {
    return (
@@ -1061,11 +1060,11 @@ index bcb65db..bb83e1f 100644
        <PublicHeader
          navContent={props.navContent}
          navLinks={props.navLinks}
-@@ -53,6 +59,7 @@ export function PublicLayout(props: PublicLayoutProps) {
+@@ -53,6 +58,7 @@ export function PublicLayout(props: PublicLayoutProps) {
        ) : (
          props.children
        )}
-+      {props.showCopyright !== false && <SiteCopyright />}
++      {props.showCopyright !== false && <Footer />}
      </div>
    )
  }
@@ -1157,10 +1156,10 @@ index 1e9f22c..fe554d7 100644
              {t('Profile')}
 diff --git a/web/src/components/site-copyright.tsx b/web/src/components/site-copyright.tsx
 new file mode 100644
-index 0000000..fc81800
+index 0000000..ce567f9
 --- /dev/null
 +++ b/web/src/components/site-copyright.tsx
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,88 @@
 +/*
 +Copyright (C) 2023-2026 QuantumNous
 +
@@ -1180,11 +1179,52 @@ index 0000000..fc81800
 +For commercial licensing, please contact support@quantumnous.com
 +*/
 +
++import { Link } from '@tanstack/react-router'
 +import { useTranslation } from 'react-i18next'
 +
 +import { useStatus } from '@/hooks/use-status'
 +import { SITE_SOURCE_URL } from '@/lib/site-source'
 +import { cn } from '@/lib/utils'
++
++const LINK_CLASS =
++  'text-muted-foreground hover:text-foreground rounded-sm underline-offset-2 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
++
++export function SiteCopyrightLinks() {
++  const { t } = useTranslation()
++  const { status } = useStatus()
++  return (
++    <>
++      <a
++        href={SITE_SOURCE_URL}
++        target='_blank'
++        rel='noopener noreferrer'
++        data-testid='site-source-link'
++        className={LINK_CLASS}
++      >
++        {t('Frontend source code (AGPL-3.0)')}
++      </a>
++      <span aria-hidden='true'>·</span>
++      <a
++        href='https://github.com/QuantumNous/new-api'
++        target='_blank'
++        rel='noopener noreferrer'
++        className={LINK_CLASS}
++      >
++        © {new Date().getFullYear()} {t('New API')}
++      </a>
++      {status?.user_agreement_enabled && (
++        <Link to='/user-agreement' className={LINK_CLASS}>
++          {t('User Agreement')}
++        </Link>
++      )}
++      {status?.privacy_policy_enabled && (
++        <Link to='/privacy-policy' className={LINK_CLASS}>
++          {t('Privacy Policy')}
++        </Link>
++      )}
++    </>
++  )
++}
 +
 +export function SiteCopyright({
 +  compact = false,
@@ -1193,10 +1233,6 @@ index 0000000..fc81800
 +  compact?: boolean
 +  className?: string
 +}) {
-+  const { t } = useTranslation()
-+  const { status } = useStatus()
-+  const linkClass =
-+    'text-muted-foreground hover:text-foreground rounded-sm underline-offset-2 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 +  return (
 +    <footer
 +      data-testid='site-copyright'
@@ -1207,34 +1243,7 @@ index 0000000..fc81800
 +      )}
 +    >
 +      <p className='flex flex-wrap items-center justify-center gap-x-2 gap-y-1'>
-+        <a
-+          href={SITE_SOURCE_URL}
-+          target='_blank'
-+          rel='noopener noreferrer'
-+          data-testid='site-source-link'
-+          className={linkClass}
-+        >
-+          {t('Frontend source code (AGPL-3.0)')}
-+        </a>
-+        <span aria-hidden='true'>·</span>
-+        <a
-+          href='https://github.com/QuantumNous/new-api'
-+          target='_blank'
-+          rel='noopener noreferrer'
-+          className={linkClass}
-+        >
-+          © {new Date().getFullYear()} {t('New API')}
-+        </a>
-+        {status?.user_agreement_enabled && (
-+          <a href='/user-agreement' className={linkClass}>
-+            {t('User Agreement')}
-+          </a>
-+        )}
-+        {status?.privacy_policy_enabled && (
-+          <a href='/privacy-policy' className={linkClass}>
-+            {t('Privacy Policy')}
-+          </a>
-+        )}
++        <SiteCopyrightLinks />
 +      </p>
 +    </footer>
 +  )
@@ -1557,7 +1566,7 @@ index e6ca22d..4c7a6a5 100644
  import { Skeleton } from '@/components/ui/skeleton'
  import { isHttpUrl, isLikelyHtml } from '@/lib/content-format'
 diff --git a/web/src/features/auth/auth-layout.tsx b/web/src/features/auth/auth-layout.tsx
-index ba3a5bf..d91fc71 100644
+index ba3a5bf..2ab575f 100644
 --- a/web/src/features/auth/auth-layout.tsx
 +++ b/web/src/features/auth/auth-layout.tsx
 @@ -16,48 +16,28 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
@@ -1612,7 +1621,7 @@ index ba3a5bf..d91fc71 100644
 +      showCopyright={false}
 +      headerProps={{ mode: 'auth' }}
 +    >
-+      <div className='relative grid h-svh max-w-none'>
++      <div className='relative grid min-h-svh max-w-none'>
 +        <div className='container flex items-center pt-16'>
 +          <div className='mx-auto flex w-full flex-col justify-center space-y-2 px-4 py-8 sm:w-[480px] sm:p-8'>
 +            {props.children}
@@ -1626,10 +1635,10 @@ index ba3a5bf..d91fc71 100644
  }
 diff --git a/web/src/features/errors/error-page-frame.tsx b/web/src/features/errors/error-page-frame.tsx
 new file mode 100644
-index 0000000..f43336f
+index 0000000..9a7e600
 --- /dev/null
 +++ b/web/src/features/errors/error-page-frame.tsx
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,33 @@
 +/*
 +Copyright (C) 2023-2026 QuantumNous
 +
@@ -1648,7 +1657,8 @@ index 0000000..f43336f
 +
 +For commercial licensing, please contact support@quantumnous.com
 +*/
-+import type { ReactNode } from 'react'
++import { QueryClientContext } from '@tanstack/react-query'
++import { useContext, type ReactNode } from 'react'
 +
 +import { PublicLayout } from '@/components/layout/components/public-layout'
 +
@@ -1658,7 +1668,8 @@ index 0000000..f43336f
 +}
 +
 +export function ErrorPageFrame(props: ErrorPageFrameProps) {
-+  if (props.embedded) return <>{props.children}</>
++  const queryClient = useContext(QueryClientContext)
++  if (props.embedded || !queryClient) return <>{props.children}</>
 +  return <PublicLayout showMainContainer={false}>{props.children}</PublicLayout>
 +}
 diff --git a/web/src/features/errors/forbidden.tsx b/web/src/features/errors/forbidden.tsx
@@ -1870,17 +1881,19 @@ index 8d6b7ba..8b6e3fa 100644
    )
  }
 diff --git a/web/src/features/errors/not-found-error.tsx b/web/src/features/errors/not-found-error.tsx
-index 49605d0..ef784a8 100644
+index 49605d0..d8a5e57 100644
 --- a/web/src/features/errors/not-found-error.tsx
 +++ b/web/src/features/errors/not-found-error.tsx
-@@ -21,28 +21,32 @@ import { useTranslation } from 'react-i18next'
+@@ -21,28 +21,34 @@ import { useTranslation } from 'react-i18next'
  
  import { Button } from '@/components/ui/button'
  
 -export function NotFoundError() {
 +import { ErrorPageFrame } from './error-page-frame'
 +
-+export function NotFoundError(props: { embedded?: boolean }) {
++export function NotFoundError(
++  props: { embedded?: boolean; data?: unknown } = {}
++) {
    const { t } = useTranslation()
    const navigate = useNavigate()
    const { history } = useRouter()
@@ -2370,10 +2383,10 @@ index f41caf5..6d94a0a 100644
  }
 diff --git a/web/src/hooks/use-layout-viewport.ts b/web/src/hooks/use-layout-viewport.ts
 new file mode 100644
-index 0000000..1942e54
+index 0000000..9c7d5a4
 --- /dev/null
 +++ b/web/src/hooks/use-layout-viewport.ts
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,40 @@
 +/*
 +Copyright (C) 2023-2026 QuantumNous
 +
@@ -2395,18 +2408,24 @@ index 0000000..1942e54
 +import { useMediaQuery } from '@/hooks/use-media-query'
 +
 +// Keep DESKTOP_MIN_WIDTH in sync with layout-breakpoints.css (48rem).
++// Use Media Queries Level 3 syntax with rem units so Safari < 16.4 is supported,
++// root font-size scaling stays aligned with CSS breakpoints, and phone / desktop
++// ranges are exact complements with no gap or overlap.
 +// Layout depends only on CSS viewport width, never UA, touch or pointer type.
-+const DESKTOP_MIN_WIDTH = 768
-+const WIDE_DESKTOP_MIN_WIDTH = 1024
-+const PHONE_QUERY = `(width < ${DESKTOP_MIN_WIDTH}px)`
-+const COMPACT_DESKTOP_QUERY = `(min-width: ${DESKTOP_MIN_WIDTH}px) and (width < ${WIDE_DESKTOP_MIN_WIDTH}px)`
++const DESKTOP_MIN_WIDTH = '48rem'
++const WIDE_DESKTOP_MIN_WIDTH = '64rem'
++const PHONE_QUERY = `not all and (min-width: ${DESKTOP_MIN_WIDTH})`
++const DESKTOP_QUERY = `(min-width: ${DESKTOP_MIN_WIDTH})`
++const BELOW_WIDE_DESKTOP_QUERY = `not all and (min-width: ${WIDE_DESKTOP_MIN_WIDTH})`
 +
 +export function useIsMobile(): boolean {
 +  return useMediaQuery(PHONE_QUERY)
 +}
 +
 +export function useIsCompactDesktop(): boolean {
-+  return useMediaQuery(COMPACT_DESKTOP_QUERY)
++  const isDesktop = useMediaQuery(DESKTOP_QUERY)
++  const isBelowWideDesktop = useMediaQuery(BELOW_WIDE_DESKTOP_QUERY)
++  return isDesktop && isBelowWideDesktop
 +}
 diff --git a/web/src/hooks/use-mobile.ts b/web/src/hooks/use-mobile.ts
 index cb56ee6..e6471c7 100644
@@ -2950,7 +2969,7 @@ index 0096a8d..dbb0338 100644
    font: 'newapi:theme:v1:font',
    radius: 'newapi:theme:v1:radius',
 diff --git a/web/src/main.tsx b/web/src/main.tsx
-index aef3f7c..abce6c2 100644
+index aef3f7c..3647910 100644
 --- a/web/src/main.tsx
 +++ b/web/src/main.tsx
 @@ -30,8 +30,9 @@ import { readCachedStatus, statusQueryOptions } from '@/lib/status-query'
@@ -2960,11 +2979,11 @@ index aef3f7c..abce6c2 100644
 +import { ThemeCustomizationProvider } from './context/theme-customization-provider'
  import { ThemeProvider } from './context/theme-provider'
 -import './i18n/config'
-+import { i18nReady } from './i18n/config'
++import i18n, { i18nReady } from './i18n/config'
  // Generated Routes
  import { routeTree } from './routeTree.gen'
  
-@@ -100,19 +101,23 @@ if (!rootElement) {
+@@ -100,19 +101,33 @@ if (!rootElement) {
      /* empty */
    }
  })()
@@ -2983,8 +3002,7 @@ index aef3f7c..abce6c2 100644
 -      </QueryClientProvider>
 -    </StrictMode>
 -  )
--}
-+void i18nReady.then(() => {
++const renderApp = () => {
 +  if (!rootElement.innerHTML) {
 +    const root = ReactDOM.createRoot(rootElement)
 +    root.render(
@@ -3003,7 +3021,17 @@ index aef3f7c..abce6c2 100644
 +      </StrictMode>
 +    )
 +  }
-+})
+ }
++
++void i18nReady
++  .catch(() => {
++    if (!i18n.hasResourceBundle('en', 'translation')) {
++      return i18n.loadLanguages('en').catch(() => {
++        /* empty */
++      })
++    }
++  })
++  .finally(renderApp)
 diff --git a/web/src/routes/(auth)/oauth.tsx b/web/src/routes/(auth)/oauth.tsx
 index 9d5a421..8c623b2 100644
 --- a/web/src/routes/(auth)/oauth.tsx
