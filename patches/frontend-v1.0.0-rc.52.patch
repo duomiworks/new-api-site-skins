@@ -143,11 +143,19 @@ index 0000000..fb77636
 +  )
 +}
 diff --git a/web/src/components/config-drawer.tsx b/web/src/components/config-drawer.tsx
-index bd978eb..f6a732b 100644
+index bd978eb..3bf5eac 100644
 --- a/web/src/components/config-drawer.tsx
 +++ b/web/src/components/config-drawer.tsx
-@@ -52,14 +52,17 @@ import { useDirection } from '@/context/direction-provider'
- import { type Collapsible, useLayout } from '@/context/layout-provider'
+@@ -49,42 +49,65 @@ import {
+   SheetTrigger,
+ } from '@/components/ui/sheet'
+ import { useDirection } from '@/context/direction-provider'
+-import { type Collapsible, useLayout } from '@/context/layout-provider'
++import {
++  type Collapsible,
++  useLayout,
++  useOptionalLayout,
++} from '@/context/layout-provider'
  import { useThemeCustomization } from '@/context/theme-customization-provider'
  import { useTheme } from '@/context/theme-provider'
 +import { SITE_SOURCE_URL } from '@/lib/site-source'
@@ -164,7 +172,8 @@ index bd978eb..f6a732b 100644
  } from '@/lib/theme-customization'
  import { cn } from '@/lib/utils'
  
-@@ -67,7 +70,18 @@ import { useSidebar } from './ui/sidebar'
+-import { useSidebar } from './ui/sidebar'
++import { useOptionalSidebar, useSidebar } from './ui/sidebar'
  
  const Item = RadioPrimitive.Root
  
@@ -180,11 +189,29 @@ index bd978eb..f6a732b 100644
 +export function ConfigDrawer(props: {
 +  open?: boolean
 +  onOpenChange?: (open: boolean) => void
++  /** Keep the palette trigger visible on phones (public header has room). */
++  showTriggerOnMobile?: boolean
 +}) {
    const { t } = useTranslation()
-   const { setOpen } = useSidebar()
+-  const { setOpen } = useSidebar()
++  // Public pages have no sidebar/layout providers: the same drawer is reused
++  // there, minus the sidebar sections.
++  const sidebar = useOptionalSidebar()
++  const layout = useOptionalLayout()
++  const hasAppShell = Boolean(sidebar && layout)
    const { resetDir } = useDirection()
-@@ -84,7 +98,7 @@ export function ConfigDrawer() {
+   const { resetTheme } = useTheme()
+-  const { resetLayout } = useLayout()
+   const { resetCustomization } = useThemeCustomization()
+ 
+   const handleReset = () => {
+-    setOpen(true)
++    sidebar?.setOpen(true)
+     resetDir()
+     resetTheme()
+-    resetLayout()
++    layout?.resetLayout()
+     resetCustomization()
    }
  
    return (
@@ -193,7 +220,16 @@ index bd978eb..f6a732b 100644
        <SheetTrigger
          render={
            <Button
-@@ -106,11 +120,16 @@ export function ConfigDrawer() {
+@@ -92,7 +115,7 @@ export function ConfigDrawer() {
+             variant='ghost'
+             aria-label={t('Open theme settings')}
+             aria-describedby='config-drawer-description'
+-            className='max-md:hidden'
++            className={props.showTriggerOnMobile ? undefined : 'max-md:hidden'}
+           />
+         }
+       >
+@@ -106,13 +129,18 @@ export function ConfigDrawer() {
            </SheetDescription>
          </SheetHeader>
          <div className={sideDrawerFormClassName()}>
@@ -206,11 +242,15 @@ index bd978eb..f6a732b 100644
            <FontConfig />
            <RadiusConfig />
            <ScaleConfig />
+-          <SidebarConfig />
+-          <LayoutConfig />
 +          <ZoneLabel title={t('Layout')} />
-           <SidebarConfig />
-           <LayoutConfig />
++          {hasAppShell && <SidebarConfig />}
++          {hasAppShell && <LayoutConfig />}
            <ContentLayoutConfig />
-@@ -124,6 +143,15 @@ export function ConfigDrawer() {
+           <DirConfig />
+         </div>
+@@ -124,6 +152,15 @@ export function ConfigDrawer() {
            >
              {t('Reset')}
            </Button>
@@ -226,7 +266,7 @@ index bd978eb..f6a732b 100644
          </SheetFooter>
        </SheetContent>
      </Sheet>
-@@ -159,6 +187,158 @@ function SectionTitle(props: {
+@@ -159,6 +196,158 @@ function SectionTitle(props: {
    )
  }
  
@@ -385,7 +425,7 @@ index bd978eb..f6a732b 100644
  function RadioGroupItem(props: {
    item: {
      value: string
-@@ -323,7 +503,11 @@ const FONT_OPTIONS: {
+@@ -323,7 +512,11 @@ const FONT_OPTIONS: {
  function FontConfig() {
    const { t } = useTranslation()
    const { defaults, customization, setFont } = useThemeCustomization()
@@ -398,97 +438,37 @@ index bd978eb..f6a732b 100644
    const autoFontFamily =
      autoFont === 'serif' ? 'var(--font-serif)' : 'sans-serif'
    return (
-diff --git a/web/src/components/interface-skin-menu.tsx b/web/src/components/interface-skin-menu.tsx
-new file mode 100644
-index 0000000..3767b40
---- /dev/null
-+++ b/web/src/components/interface-skin-menu.tsx
-@@ -0,0 +1,71 @@
-+/*
-+Copyright (C) 2023-2026 QuantumNous
-+
-+This program is free software: you can redistribute it and/or modify
-+it under the terms of the GNU Affero General Public License as
-+published by the Free Software Foundation, either version 3 of the
-+License, or (at your option) any later version.
-+
-+This program is distributed in the hope that it will be useful,
-+but WITHOUT ANY WARRANTY; without even the implied warranty of
-+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-+GNU Affero General Public License for more details.
-+
-+You should have received a copy of the GNU Affero General Public License
-+along with this program. If not, see <https://www.gnu.org/licenses/>.
-+
-+For commercial licensing, please contact support@quantumnous.com
-+*/
-+import { Palette } from 'lucide-react'
-+import { useTranslation } from 'react-i18next'
-+
-+import { Button } from '@/components/ui/button'
-+import {
-+  DropdownMenu,
-+  DropdownMenuContent,
-+  DropdownMenuTrigger,
-+  DropdownMenuRadioGroup,
-+  DropdownMenuRadioItem,
-+} from '@/components/ui/dropdown-menu'
-+import { useThemeCustomization } from '@/context/theme-customization-provider'
-+import { THEME_SKINS, type ThemeSkin } from '@/lib/theme-customization'
-+
-+export function InterfaceSkinItems() {
-+  const { t } = useTranslation()
-+  const { customization, setSkin } = useThemeCustomization()
-+  return (
-+    <DropdownMenuRadioGroup
-+      aria-label={t('Select interface skin')}
-+      value={customization.skin}
-+      onValueChange={(value) => setSkin(value as ThemeSkin)}
-+    >
-+      {THEME_SKINS.map(({ value }) => (
-+        <DropdownMenuRadioItem key={value} value={value}>
-+          {t(`skin.${value}`)}
-+        </DropdownMenuRadioItem>
-+      ))}
-+    </DropdownMenuRadioGroup>
-+  )
-+}
-+
-+export function InterfaceSkinMenu() {
-+  const { t } = useTranslation()
-+  return (
-+    <DropdownMenu>
-+      <DropdownMenuTrigger
-+        render={
-+          <Button
-+            variant='ghost'
-+            size='icon'
-+            aria-label={t('Select interface skin')}
-+          />
-+        }
-+      >
-+        <Palette className='size-4' aria-hidden='true' />
-+      </DropdownMenuTrigger>
-+      <DropdownMenuContent align='end' className='w-44'>
-+        <InterfaceSkinItems />
-+      </DropdownMenuContent>
-+    </DropdownMenu>
-+  )
-+}
 diff --git a/web/src/components/layout/components/app-header.tsx b/web/src/components/layout/components/app-header.tsx
-index d63e678..949d4ed 100644
+index d63e678..6b45811 100644
 --- a/web/src/components/layout/components/app-header.tsx
 +++ b/web/src/components/layout/components/app-header.tsx
-@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+@@ -16,12 +16,15 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
  
  For commercial licensing, please contact support@quantumnous.com
  */
-+import { useState } from 'react'
++import { useRef, useState } from 'react'
 +
  import { ConfigDrawer } from '@/components/config-drawer'
  import { LanguageSwitcher } from '@/components/language-switcher'
  import { NotificationPopover } from '@/components/notification-popover'
-@@ -111,6 +113,10 @@ export function AppHeader({
+ import { ProfileDropdown } from '@/components/profile-dropdown'
+ import { Search } from '@/components/search'
+ import { SystemUpdateAction } from '@/features/system-update/system-update-action'
++import { innerWidth, useMeasuredFit } from '@/hooks/use-measured-fit'
+ import { useNotifications } from '@/hooks/use-notifications'
+ import { useTopNavLinks } from '@/hooks/use-top-nav-links'
+ 
+@@ -31,6 +34,9 @@ import { Header } from './header'
+ import { SystemBrand } from './system-brand'
+ import { TopNav } from './top-nav'
+ 
++// Sidebar trigger, logo and gaps that always sit before the actions.
++const HEADER_LEADING_WIDTH = 104
++
+ /**
+  * General application Header component
+  * Integrates navigation bar, search, configuration and profile functions
+@@ -111,6 +117,28 @@ export function AppHeader({
    // Notifications hook
    const notifications = useNotifications()
  
@@ -496,10 +476,45 @@ index d63e678..949d4ed 100644
 +  // drives the same drawer there.
 +  const [themeDrawerOpen, setThemeDrawerOpen] = useState(false)
 +
++  // The link row is shown only when the header has room for it; otherwise
++  // the same links move into TopNav's menu button. Long locales would
++  // otherwise push the header wider than the page on tablets.
++  const actionsRef = useRef<HTMLDivElement>(null)
++  const navSlotRef = useRef<HTMLDivElement>(null)
++  const navRef = useRef<HTMLElement>(null)
++  const navFits = useMeasuredFit([actionsRef, navRef], () => {
++    const actions = actionsRef.current
++    const slot = navSlotRef.current
++    const nav = navRef.current
++    const row = actions?.parentElement
++    if (!actions || !slot || !nav || !row) return true
++    const withoutNav = actions.offsetWidth - slot.offsetWidth
++    return (
++      withoutNav + nav.offsetWidth + HEADER_LEADING_WIDTH <= innerWidth(row)
++    )
++  })
++
    return (
      <Header>
        <div className='@container/system-brand flex min-w-0 flex-1 items-center gap-1'>
-@@ -145,8 +151,19 @@ export function AppHeader({
+@@ -123,10 +151,13 @@ export function AppHeader({
+       ) : null}
+ 
+       {rightContent ?? (
+-        <div className='ms-auto flex shrink-0 items-center gap-1 sm:gap-2'>
++        <div
++          ref={actionsRef}
++          className='ms-auto flex shrink-0 items-center gap-1 sm:gap-2'
++        >
+           {showTopNav && (
+-            <div className='me-1 hidden lg:block'>
+-              <TopNav links={links} />
++            <div ref={navSlotRef} className='me-1 hidden lg:block'>
++              <TopNav links={links} collapsed={!navFits} navRef={navRef} />
+             </div>
+           )}
+           {showSearch && (
+@@ -145,8 +176,19 @@ export function AppHeader({
              />
            )}
            <LanguageSwitcher />
@@ -522,18 +537,27 @@ index d63e678..949d4ed 100644
        )}
      </Header>
 diff --git a/web/src/components/layout/components/app-sidebar.tsx b/web/src/components/layout/components/app-sidebar.tsx
-index f8c238a..1aecff0 100644
+index f8c238a..2288bb2 100644
 --- a/web/src/components/layout/components/app-sidebar.tsx
 +++ b/web/src/components/layout/components/app-sidebar.tsx
-@@ -20,6 +20,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+@@ -18,8 +18,15 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
  
- import { Sidebar, SidebarContent, SidebarRail } from '@/components/ui/sidebar'
+-import { Sidebar, SidebarContent, SidebarRail } from '@/components/ui/sidebar'
++import { SiteCopyright } from '@/components/site-copyright'
++import {
++  Sidebar,
++  SidebarContent,
++  SidebarFooter,
++  SidebarRail,
++} from '@/components/ui/sidebar'
  import { useLayout } from '@/context/layout-provider'
 +import { useIsCompactDesktop } from '@/hooks/use-layout-viewport'
  import { useSidebarView } from '@/hooks/use-sidebar-view'
  import { MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion'
  
-@@ -47,9 +48,14 @@ export function AppSidebar() {
+@@ -47,9 +54,14 @@ export function AppSidebar() {
    const { collapsible, variant } = useLayout()
    const { key, view, navGroups } = useSidebarView()
    const shouldReduce = useReducedMotion()
@@ -549,19 +573,22 @@ index f8c238a..1aecff0 100644
        {view && <SidebarViewHeader view={view} />}
  
        <SidebarContent className='py-2'>
+@@ -71,6 +83,10 @@ export function AppSidebar() {
+         </AnimatePresence>
+       </SidebarContent>
+ 
++      <SidebarFooter className='group-data-[collapsible=icon]:hidden'>
++        <SiteCopyright compact />
++      </SidebarFooter>
++
+       <SidebarRail />
+     </Sidebar>
+   )
 diff --git a/web/src/components/layout/components/authenticated-layout.tsx b/web/src/components/layout/components/authenticated-layout.tsx
-index bf38792..425073f 100644
+index bf38792..744894b 100644
 --- a/web/src/components/layout/components/authenticated-layout.tsx
 +++ b/web/src/components/layout/components/authenticated-layout.tsx
-@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
- */
- import { CommandMenu } from '@/components/command-menu'
- import { AnimatedOutlet } from '@/components/page-transition'
-+import { SiteCopyright } from '@/components/site-copyright'
- import { SkipToMain } from '@/components/skip-to-main'
- import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
- import { LayoutProvider } from '@/context/layout-provider'
-@@ -42,7 +43,10 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
+@@ -42,7 +42,10 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
    return (
      <LayoutProvider>
        <SearchProvider>
@@ -573,335 +600,131 @@ index bf38792..425073f 100644
            <SkipToMain />
            <AppHeader />
            <div className='flex min-h-0 w-full flex-1'>
-@@ -56,6 +60,7 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
-               )}
-             >
-               {props.children ?? <AnimatedOutlet />}
-+              <SiteCopyright compact />
-             </SidebarInset>
-           </div>
-         </SidebarProvider>
 diff --git a/web/src/components/layout/components/footer.tsx b/web/src/components/layout/components/footer.tsx
-index 438fc6c..eaa0ffc 100644
+index 438fc6c..9dec238 100644
 --- a/web/src/components/layout/components/footer.tsx
 +++ b/web/src/components/layout/components/footer.tsx
-@@ -16,215 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+@@ -20,8 +20,11 @@ import { Link } from '@tanstack/react-router'
+ import { Fragment, useMemo } from 'react'
+ import { useTranslation } from 'react-i18next'
  
- For commercial licensing, please contact support@quantumnous.com
- */
--import { Link } from '@tanstack/react-router'
--import { Fragment, useMemo } from 'react'
--import { useTranslation } from 'react-i18next'
- 
--import { useStatus } from '@/hooks/use-status'
-+import { SiteCopyright, SiteCopyrightLinks } from '@/components/site-copyright'
++import { SiteCopyright } from '@/components/site-copyright'
++import { useThemeCustomization } from '@/context/theme-customization-provider'
+ import { useStatus } from '@/hooks/use-status'
  import { useSystemConfig } from '@/hooks/use-system-config'
++import { SITE_SOURCE_URL } from '@/lib/site-source'
  import { cn } from '@/lib/utils'
  
--interface FooterLink {
--  text: string
--  href: string
--}
--
--interface FooterColumnProps {
--  title: string
--  links: FooterLink[]
--}
--
- interface FooterProps {
--  logo?: string
--  name?: string
--  columns?: FooterColumnProps[]
--  copyright?: string
-+  compact?: boolean
-   className?: string
+ interface FooterLink {
+@@ -121,6 +124,28 @@ function LegalLinks(props: { leadingSeparator?: boolean }) {
+   )
  }
  
--const NEW_API_FOOTER_ATTRIBUTION_KEY = [
--  'footer',
--  'new' + 'api',
--  'projectAttributionSuffix',
--].join('.')
--
--function FooterLinkItem(props: { link: FooterLink }) {
--  const { t } = useTranslation()
--  const isExternal = props.link.href.startsWith('http')
--  const label = t(props.link.text)
--
--  if (isExternal) {
--    return (
--      <a
--        href={props.link.href}
--        target='_blank'
--        rel='noopener noreferrer'
--        className='text-muted-foreground hover:text-foreground text-sm transition-colors duration-200'
--      >
--        {label}
--      </a>
--    )
--  }
--
--  return (
--    <Link
--      to={props.link.href}
--      className='text-muted-foreground hover:text-foreground text-sm transition-colors duration-200'
--    >
--      {label}
--    </Link>
--  )
--}
--
--// Renders User Agreement / Privacy Policy links inline with the parent's
--// copyright row when either is configured in System Settings → Site. Emits
--// fragmented siblings so the parent flex container's gap controls spacing.
--function LegalLinks(props: { leadingSeparator?: boolean }) {
--  const { t } = useTranslation()
--  const { status } = useStatus()
--  const items: { key: string; label: string; href: string }[] = []
--  if (status?.user_agreement_enabled) {
--    items.push({
--      key: 'user-agreement',
--      label: t('User Agreement'),
--      href: '/user-agreement',
--    })
--  }
--  if (status?.privacy_policy_enabled) {
--    items.push({
--      key: 'privacy-policy',
--      label: t('Privacy Policy'),
--      href: '/privacy-policy',
--    })
--  }
--  if (items.length === 0) {
--    return null
--  }
--  return (
--    <>
--      {items.map((item, index) => (
--        <Fragment key={item.key}>
--          {(props.leadingSeparator || index > 0) && (
--            <span aria-hidden='true' className='text-muted-foreground/30'>
--              ·
--            </span>
--          )}
--          <Link
--            to={item.href}
--            className='hover:text-foreground transition-colors duration-200'
--          >
--            {item.label}
--          </Link>
--        </Fragment>
--      ))}
--    </>
--  )
--}
--
--// inline=true returns just the inner span for composition in a parent flex
--// row. inline=false wraps in a centered/right-aligned div (default).
--function ProjectAttribution(props: { currentYear: number; inline?: boolean }) {
--  const { t } = useTranslation()
--  const content = (
--    <span className='text-muted-foreground/45'>
--      &copy; {props.currentYear}{' '}
--      <a
--        href='https://github.com/QuantumNous/new-api'
--        target='_blank'
--        rel='noopener noreferrer'
--        className='text-foreground/70 hover:text-foreground font-medium transition-colors'
--      >
--        {t('New API')}
--      </a>
--      . {t(NEW_API_FOOTER_ATTRIBUTION_KEY)}
--    </span>
--  )
--  if (props.inline) {
--    return content
--  }
--  return (
--    <div className='text-muted-foreground/45 text-center text-xs sm:text-right'>
--      {content}
--    </div>
--  )
--}
--
- export function Footer(props: FooterProps) {
--  const { t } = useTranslation()
--  const {
--    systemName,
--    logo: systemLogo,
--    footerHtml,
--    demoSiteEnabled,
--  } = useSystemConfig()
--
--  const displayLogo = systemLogo || props.logo || '/logo.png'
--  const displayName = systemName || props.name || 'New API'
--  const isDemoSiteMode = Boolean(demoSiteEnabled)
--  const currentYear = new Date().getFullYear()
--
--  const fallbackColumns = useMemo<FooterColumnProps[]>(
--    () => [
--      {
--        title: t('footer.columns.about.title'),
--        links: [
--          {
--            text: t('footer.columns.about.links.aboutProject'),
--            href: 'https://docs.newapi.pro/wiki/project-introduction/',
--          },
--          {
--            text: t('footer.columns.about.links.contact'),
--            href: 'https://docs.newapi.pro/support/community-interaction/',
--          },
--          {
--            text: t('footer.columns.about.links.features'),
--            href: 'https://docs.newapi.pro/wiki/features-introduction/',
--          },
--        ],
--      },
--      {
--        title: t('footer.columns.docs.title'),
--        links: [
--          {
--            text: t('footer.columns.docs.links.quickStart'),
--            href: 'https://docs.newapi.pro/getting-started/',
--          },
--          {
--            text: t('footer.columns.docs.links.installation'),
--            href: 'https://docs.newapi.pro/installation/',
--          },
--          {
--            text: t('footer.columns.docs.links.apiDocs'),
--            href: 'https://docs.newapi.pro/api/',
--          },
--        ],
--      },
--      {
--        title: t('footer.columns.related.title'),
--        links: [
--          {
--            text: t('footer.columns.related.links.oneApi'),
--            href: 'https://github.com/songquanpeng/one-api',
--          },
--          {
--            text: t('footer.columns.related.links.midjourney'),
--            href: 'https://github.com/novicezk/midjourney-proxy',
--          },
--          {
--            text: t('footer.columns.related.links.newApiKeyTool'),
--            href: 'https://github.com/Calcium-Ion/new-api-key-tool',
--          },
--        ],
--      },
--    ],
--    [t]
--  )
-+  const { footerHtml } = useSystemConfig()
++function SourceLink(props: { leadingSeparator?: boolean }) {
++  const { t } = useTranslation()
++  return (
++    <>
++      {props.leadingSeparator && (
++        <span aria-hidden='true' className='text-muted-foreground/30'>
++          ·
++        </span>
++      )}
++      <a
++        href={SITE_SOURCE_URL}
++        target='_blank'
++        rel='noopener noreferrer'
++        data-testid='site-source-link'
++        className='hover:text-foreground transition-colors duration-200'
++      >
++        {t('Frontend source code (AGPL-3.0)')}
++      </a>
++    </>
++  )
++}
++
+ // inline=true returns just the inner span for composition in a parent flex
+ // row. inline=false wraps in a centered/right-aligned div (default).
+ function ProjectAttribution(props: { currentYear: number; inline?: boolean }) {
+@@ -222,9 +247,12 @@ export function Footer(props: FooterProps) {
  
--  const displayColumns = props.columns ?? fallbackColumns
--
--  if (footerHtml) {
-+  if (footerHtml?.trim()) {
+   const displayColumns = props.columns ?? fallbackColumns
+ 
++  const { customization } = useThemeCustomization()
++
+   if (footerHtml) {
      return (
        <footer
 +        data-testid='site-copyright'
          className={cn(
            'border-border/40 relative z-10 border-t',
            props.className
-@@ -237,8 +45,7 @@ export function Footer(props: FooterProps) {
+@@ -237,7 +265,8 @@ export function Footer(props: FooterProps) {
                dangerouslySetInnerHTML={{ __html: footerHtml }}
              />
              <div className='border-border/60 text-muted-foreground/45 flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t pt-4 text-xs sm:w-auto sm:justify-end sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5'>
 -              <LegalLinks />
--              <ProjectAttribution currentYear={currentYear} inline />
-+              <SiteCopyrightLinks />
++              <SourceLink />
++              <LegalLinks leadingSeparator />
+               <ProjectAttribution currentYear={currentYear} inline />
              </div>
            </div>
-         </div>
-@@ -246,63 +53,5 @@ export function Footer(props: FooterProps) {
+@@ -246,8 +275,15 @@ export function Footer(props: FooterProps) {
      )
    }
  
--  return (
--    <footer
--      className={cn('border-border/40 relative z-10 border-t', props.className)}
--    >
--      <div className='mx-auto max-w-6xl px-6 py-12 md:py-16'>
--        <div className='flex flex-col justify-between gap-10 md:flex-row md:gap-16'>
--          {/* Brand column */}
--          <div className='shrink-0'>
--            <Link to='/' className='group flex items-center gap-2.5'>
--              <img
--                src={displayLogo}
--                alt={displayName}
--                className='size-7 rounded-lg object-contain'
--              />
--              <span className='text-sm font-semibold tracking-tight'>
--                {displayName}
--              </span>
--            </Link>
--            <p className='text-muted-foreground/60 mt-3 max-w-[200px] text-xs leading-relaxed'>
--              {t('Powerful API Management Platform')}
--            </p>
--          </div>
--
--          {/* Links columns */}
--          {isDemoSiteMode && (
--            <div className='grid grid-cols-3 gap-8 md:gap-16'>
--              {displayColumns.map((column, index) => (
--                <div key={index}>
--                  <p className='text-muted-foreground/50 mb-3 text-xs font-medium tracking-wider uppercase'>
--                    {t(column.title)}
--                  </p>
--                  <ul className='space-y-2.5'>
--                    {column.links.map((link, linkIndex) => (
--                      <li key={linkIndex}>
--                        <FooterLinkItem link={link} />
--                      </li>
--                    ))}
--                  </ul>
--                </div>
--              ))}
--            </div>
--          )}
--        </div>
--
--        {/* Copyright + optional legal links inline on the left, project
--            attribution on the right; wraps on narrow screens. */}
--        <div className='border-border/30 mt-12 flex flex-col items-center justify-between gap-x-3 gap-y-2 border-t pt-6 sm:flex-row'>
--          <div className='text-muted-foreground/40 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs sm:justify-start'>
--            <span>
--              &copy; {currentYear} {displayName}.{' '}
--              {props.copyright ?? t('footer.defaultCopyright')}
--            </span>
--            <LegalLinks leadingSeparator />
--          </div>
--          <ProjectAttribution currentYear={currentYear} />
--        </div>
--      </div>
--    </footer>
--  )
-+  return <SiteCopyright compact={props.compact} className={props.className} />
- }
++  // The official skin keeps the official footer; our skins use their own
++  // skin-styled copyright line (see theme-skins.css).
++  if (customization.skin !== 'official') {
++    return <SiteCopyright className={cn('px-6 py-8', props.className)} />
++  }
++
+   return (
+     <footer
++      data-testid='site-copyright'
+       className={cn('border-border/40 relative z-10 border-t', props.className)}
+     >
+       <div className='mx-auto max-w-6xl px-6 py-12 md:py-16'>
+@@ -299,6 +335,7 @@ export function Footer(props: FooterProps) {
+               {props.copyright ?? t('footer.defaultCopyright')}
+             </span>
+             <LegalLinks leadingSeparator />
++            <SourceLink leadingSeparator />
+           </div>
+           <ProjectAttribution currentYear={currentYear} />
+         </div>
 diff --git a/web/src/components/layout/components/public-header.tsx b/web/src/components/layout/components/public-header.tsx
-index dd4b0b0..49e72e5 100644
+index dd4b0b0..df19a05 100644
 --- a/web/src/components/layout/components/public-header.tsx
 +++ b/web/src/components/layout/components/public-header.tsx
-@@ -21,6 +21,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
+@@ -17,10 +17,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
+-import { useCallback, useEffect, useState, type ReactNode } from 'react'
++import {
++  useCallback,
++  useEffect,
++  useRef,
++  useState,
++  type ReactNode,
++} from 'react'
  import { useTranslation } from 'react-i18next'
  
  import { Dialog } from '@/components/dialog'
-+import { InterfaceSkinMenu } from '@/components/interface-skin-menu'
++import { ConfigDrawer } from '@/components/config-drawer'
  import { LanguageSwitcher } from '@/components/language-switcher'
  import { NotificationPopover } from '@/components/notification-popover'
  import { ProfileDropdown } from '@/components/profile-dropdown'
-@@ -28,6 +29,7 @@ import { ThemeSwitch } from '@/components/theme-switch'
+@@ -28,6 +35,8 @@ import { ThemeSwitch } from '@/components/theme-switch'
  import { Button } from '@/components/ui/button'
  import { Skeleton } from '@/components/ui/skeleton'
  import { SystemUpdateAction } from '@/features/system-update/system-update-action'
++import { innerWidth, useMeasuredFit } from '@/hooks/use-measured-fit'
 +import { useIsMobile } from '@/hooks/use-mobile'
  import { useNotifications } from '@/hooks/use-notifications'
  import { useSystemConfig } from '@/hooks/use-system-config'
  import { useTopNavLinks } from '@/hooks/use-top-nav-links'
-@@ -46,6 +48,8 @@ type AuthPromptTarget = {
+@@ -46,6 +55,8 @@ type AuthPromptTarget = {
  }
  
  export interface PublicHeaderProps {
@@ -910,15 +733,38 @@ index dd4b0b0..49e72e5 100644
    navLinks?: TopNavLink[]
    mobileLinks?: TopNavLink[]
    navContent?: React.ReactNode
-@@ -78,6 +82,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -62,6 +73,11 @@ export interface PublicHeaderProps {
+   className?: string
+ }
+ 
++// Space the brand keeps beside the link row (matches lg:min-w-28) and the
++// row's own gap.
++const BRAND_MIN_WIDTH = 112
++const ROW_GAP = 8
++
+ export function PublicHeader(props: PublicHeaderProps) {
+   const {
+     navLinks = defaultTopNavLinks,
+@@ -78,6 +94,18 @@ export function PublicHeader(props: PublicHeaderProps) {
    const navigate = useNavigate()
    const [scrolled, setScrolled] = useState(false)
    const [mobileOpen, setMobileOpen] = useState(false)
 +  const isMobile = useIsMobile()
++  // The link row is shown only when it fits beside the brand; long locales
++  // and operator-defined links fall back to the menu instead of truncating.
++  const rowRef = useRef<HTMLElement>(null)
++  const navContentRef = useRef<HTMLDivElement>(null)
++  const navFits = useMeasuredFit([rowRef, navContentRef], () => {
++    const row = rowRef.current
++    const content = navContentRef.current
++    if (!row || !content) return true
++    return content.offsetWidth + BRAND_MIN_WIDTH + ROW_GAP <= innerWidth(row)
++  })
++  const menuMode = isMobile || !navFits
    const [authPromptTarget, setAuthPromptTarget] =
      useState<AuthPromptTarget | null>(null)
    const [authPromptSecondsLeft, setAuthPromptSecondsLeft] =
-@@ -96,6 +101,11 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -96,6 +124,11 @@ export function PublicHeader(props: PublicHeaderProps) {
  
    const user = auth.user
    const isAuthenticated = !!user
@@ -930,34 +776,122 @@ index dd4b0b0..49e72e5 100644
    const displaySiteName = customSiteName || systemName
    const links = dynamicLinks.length > 0 ? dynamicLinks : navLinks
  
-@@ -130,11 +140,16 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -130,11 +163,33 @@ export function PublicHeader(props: PublicHeaderProps) {
    }, [])
  
    useEffect(() => {
 -    document.body.style.overflow = mobileOpen ? 'hidden' : ''
-+    // Resizing/rotating out of the phone menu must release the scroll lock.
-+    if (!isMobile) setMobileOpen(false)
-+  }, [isMobile])
++    // Resizing/rotating out of the menu layout must release the scroll lock.
++    if (!menuMode) setMobileOpen(false)
++  }, [menuMode])
 +
 +  useEffect(() => {
-+    document.body.style.overflow = mobileOpen && isMobile ? 'hidden' : ''
++    // Escape closes the menu wherever focus is: right after opening it the
++    // focus is still on the toggle button, outside the menu itself.
++    if (!mobileOpen) return
++    const onKeyDown = (event: KeyboardEvent) => {
++      if (event.key !== 'Escape') return
++      setMobileOpen(false)
++      document
++        .querySelector<HTMLButtonElement>(
++          '[aria-controls="public-mobile-menu"]'
++        )
++        ?.focus()
++    }
++    document.addEventListener('keydown', onKeyDown)
++    return () => document.removeEventListener('keydown', onKeyDown)
++  }, [mobileOpen])
++
++  useEffect(() => {
++    document.body.style.overflow = mobileOpen && menuMode ? 'hidden' : ''
      return () => {
        document.body.style.overflow = ''
      }
 -  }, [mobileOpen])
-+  }, [mobileOpen, isMobile])
++  }, [mobileOpen, menuMode])
  
    useEffect(() => {
      if (!authPromptTarget) return
-@@ -288,6 +303,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -207,15 +262,16 @@ export function PublicHeader(props: PublicHeaderProps) {
+           )}
+         >
+           <nav
++            ref={rowRef}
+             className={cn(
+-              'flex items-center justify-between gap-2 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]',
++              'relative flex items-center justify-between gap-2 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]',
+               scrolled
+                 ? 'bg-background/60 ring-border/50 h-12 rounded-2xl pr-1.5 pl-4 shadow-[0_2px_16px_-6px_rgba(0,0,0,0.08),0_0_0_0.5px_rgba(0,0,0,0.02)] ring-[0.5px] backdrop-blur-2xl dark:shadow-[0_2px_16px_-6px_rgba(0,0,0,0.4)]'
+                 : 'h-16 px-2'
+             )}
+           >
+             {/* Logo */}
+-            <div className='@container/system-brand flex min-w-0 flex-1 items-center gap-1 lg:min-w-36'>
++            <div className='@container/system-brand flex min-w-0 flex-1 items-center gap-1 lg:min-w-28'>
+               <Link
+                 to={homeUrl}
+                 className='group flex min-w-0 items-center gap-2.5'
+@@ -238,7 +294,19 @@ export function PublicHeader(props: PublicHeaderProps) {
+             </div>
+ 
+             {/* Desktop nav */}
+-            <div className='hidden min-w-0 items-center gap-0.5 lg:flex'>
++            <div
++              inert={!navFits}
++              aria-hidden={!navFits}
++              className={cn(
++                'hidden min-w-0 lg:flex',
++                !navFits &&
++                  'pointer-events-none invisible absolute top-0 left-0'
++              )}
++            >
++              <div
++                ref={navContentRef}
++                className='flex w-max items-center gap-0.5'
++              >
+               {links.map((link) => {
+                 const isActive = pathname === link.href
+                 if (link.external) {
+@@ -253,7 +321,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+                       tabIndex={link.disabled ? -1 : undefined}
+                       onClick={(event) => handleNavLinkClick(event, link)}
+                       className={cn(
+-                        'text-muted-foreground hover:text-foreground min-w-0 truncate rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-200',
++                        'text-muted-foreground hover:text-foreground shrink-0 rounded-lg px-2 py-1.5 whitespace-nowrap text-sm font-medium transition-colors duration-200 min-[64rem]:px-3',
+                         link.disabled && 'pointer-events-none opacity-50'
+                       )}
+                     >
+@@ -269,7 +337,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+                     disabled={link.disabled}
+                     onClick={(event) => handleNavLinkClick(event, link)}
+                     className={cn(
+-                      'min-w-0 truncate rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-200',
++                      'shrink-0 rounded-lg px-2 py-1.5 whitespace-nowrap text-sm font-medium transition-colors duration-200 min-[64rem]:px-3',
+                       isActive
+                         ? 'text-foreground'
+                         : 'text-muted-foreground hover:text-foreground',
+@@ -284,11 +352,18 @@ export function PublicHeader(props: PublicHeaderProps) {
+               {(showLanguageSwitcher ||
+                 showThemeSwitch ||
+                 showNotifications) && (
+-                <div className='bg-border/40 mx-2 h-4 w-px' />
++                <div className='bg-border/40 mx-1 h-4 w-px shrink-0 min-[64rem]:mx-2' />
                )}
  
                {showLanguageSwitcher && <LanguageSwitcher />}
-+              {showThemeSwitch && <InterfaceSkinMenu />}
-               {showThemeSwitch && <ThemeSwitch />}
+-              {showThemeSwitch && <ThemeSwitch />}
++              {showThemeSwitch && <ConfigDrawer />}
++              {/* Tablet widths keep the full link row readable: the light/dark
++                  toggle stays reachable from the theme drawer beside it. */}
++              {showThemeSwitch && (
++                <span className='hidden min-[64rem]:contents'>
++                  <ThemeSwitch />
++                </span>
++              )}
                {showNotifications && (
                  <NotificationPopover
-@@ -302,7 +318,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+                   open={notifications.popoverOpen}
+@@ -302,18 +377,25 @@ export function PublicHeader(props: PublicHeaderProps) {
                  />
                )}
  
@@ -966,18 +900,27 @@ index dd4b0b0..49e72e5 100644
                  <>
                    <div className='bg-border/40 mx-1 h-4 w-px' />
                    {authContent}
-@@ -312,8 +328,9 @@ export function PublicHeader(props: PublicHeaderProps) {
+                 </>
+               )}
+             </div>
++            </div>
  
              {/* Mobile: compact actions + hamburger */}
-             <div className='flex shrink-0 items-center gap-2 lg:hidden'>
-+              {showThemeSwitch && <InterfaceSkinMenu />}
+-            <div className='flex shrink-0 items-center gap-2 lg:hidden'>
++            <div
++              className={cn(
++                'flex shrink-0 items-center gap-2',
++                navFits && 'lg:hidden'
++              )}
++            >
++              {showThemeSwitch && <ConfigDrawer showTriggerOnMobile />}
                {showThemeSwitch && <ThemeSwitch />}
 -              {showAuthButtons && !loading && isAuthenticated && (
 +              {showAuthActions && !loading && isAuthenticated && (
                  <ProfileDropdown />
                )}
                <Button
-@@ -322,6 +339,8 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -322,6 +404,8 @@ export function PublicHeader(props: PublicHeaderProps) {
                  size='icon'
                  className='size-9'
                  onClick={() => setMobileOpen((v) => !v)}
@@ -986,27 +929,19 @@ index dd4b0b0..49e72e5 100644
                  aria-label={t('Toggle navigation menu')}
                >
                  <div className='relative size-4'>
-@@ -352,6 +371,19 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -352,14 +436,18 @@ export function PublicHeader(props: PublicHeaderProps) {
  
        {/* Mobile full-screen overlay */}
        <div
 +        id='public-mobile-menu'
 +        inert={!mobileOpen}
 +        aria-hidden={!mobileOpen}
-+        onKeyDown={(event) => {
-+          if (event.key === 'Escape') {
-+            setMobileOpen(false)
-+            document
-+              .querySelector<HTMLButtonElement>(
-+                '[aria-controls="public-mobile-menu"]'
-+              )
-+              ?.focus()
-+          }
-+        }}
          className={cn(
-           'bg-background/98 fixed inset-0 z-40 backdrop-blur-2xl transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] lg:pointer-events-none lg:hidden',
+-          'bg-background/98 fixed inset-0 z-40 backdrop-blur-2xl transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] lg:pointer-events-none lg:hidden',
++          'bg-background/98 fixed inset-0 z-40 backdrop-blur-2xl transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]',
++          navFits && 'lg:pointer-events-none lg:hidden',
            mobileOpen
-@@ -359,7 +391,7 @@ export function PublicHeader(props: PublicHeaderProps) {
+             ? 'pointer-events-auto opacity-100'
              : 'pointer-events-none opacity-0'
          )}
        >
@@ -1015,17 +950,11 @@ index dd4b0b0..49e72e5 100644
            <nav className='flex flex-col gap-1'>
              {links.map((link, i) => {
                const isActive = pathname === link.href
-@@ -415,7 +447,14 @@ export function PublicHeader(props: PublicHeaderProps) {
+@@ -415,7 +503,8 @@ export function PublicHeader(props: PublicHeaderProps) {
              )}
              style={{ transitionDelay: mobileOpen ? '250ms' : '0ms' }}
            >
 -            {showAuthButtons && (
-+            {showThemeSwitch && (
-+              <div className='flex items-center justify-between'>
-+                <span>{t('Interface skin')}</span>
-+                <InterfaceSkinMenu />
-+              </div>
-+            )}
 +            {showLanguageSwitcher && <LanguageSwitcher />}
 +            {showAuthActions && (
                <Link
@@ -1068,11 +997,72 @@ index bcb65db..fc0c121 100644
      </div>
    )
  }
+diff --git a/web/src/components/layout/components/top-nav.tsx b/web/src/components/layout/components/top-nav.tsx
+index 83262ed..f08e307 100644
+--- a/web/src/components/layout/components/top-nav.tsx
++++ b/web/src/components/layout/components/top-nav.tsx
+@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
+ */
+ import { Link } from '@tanstack/react-router'
+ import { Menu } from 'lucide-react'
+-import { useMemo } from 'react'
++import { useMemo, type RefObject } from 'react'
+ 
+ import { Button } from '@/components/ui/button'
+ import {
+@@ -33,13 +33,23 @@ import { type TopNavLink } from '../types'
+ 
+ type TopNavProps = React.HTMLAttributes<HTMLElement> & {
+   links: TopNavLink[]
++  /** Show the menu button instead of the link row at desktop widths too. */
++  collapsed?: boolean
++  /** The link row, kept measurable while collapsed. */
++  navRef?: RefObject<HTMLElement | null>
+ }
+ 
+ /**
+  * 顶部导航栏组件
+  * 在大屏幕显示水平导航，在小屏幕显示下拉菜单
+  */
+-export function TopNav({ className, links, ...props }: TopNavProps) {
++export function TopNav({
++  className,
++  links,
++  collapsed = false,
++  navRef,
++  ...props
++}: TopNavProps) {
+   // 规范化链接，确保所有可选属性都有默认值
+   const normalizedLinks = useMemo(
+     () =>
+@@ -55,7 +65,7 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
+   return (
+     <>
+       {/* 移动端下拉菜单 */}
+-      <div className='lg:hidden'>
++      <div className={cn(!collapsed && 'lg:hidden')}>
+         <DropdownMenu modal={false}>
+           <DropdownMenuTrigger
+             render={<Button size='icon' variant='outline' className='size-7' />}
+@@ -96,8 +106,12 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
+ 
+       {/* 桌面端水平导航 */}
+       <nav
++        ref={navRef}
++        inert={collapsed}
++        aria-hidden={collapsed}
+         className={cn(
+-          'hidden items-center space-x-4 lg:flex lg:space-x-4 xl:space-x-6',
++          'hidden w-max items-center space-x-4 whitespace-nowrap lg:flex lg:space-x-4 xl:space-x-6',
++          collapsed && 'pointer-events-none invisible absolute top-0 left-0',
+           className
+         )}
+         {...props}
 diff --git a/web/src/components/profile-dropdown.tsx b/web/src/components/profile-dropdown.tsx
-index 1e9f22c..fe554d7 100644
+index 1e9f22c..a50a3ca 100644
 --- a/web/src/components/profile-dropdown.tsx
 +++ b/web/src/components/profile-dropdown.tsx
-@@ -17,10 +17,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
+@@ -17,7 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
  For commercial licensing, please contact support@quantumnous.com
  */
  import { useNavigate } from '@tanstack/react-router'
@@ -1088,21 +1078,7 @@ index 1e9f22c..fe554d7 100644
  import { useMemo } from 'react'
  import { useTranslation } from 'react-i18next'
  
-+import { InterfaceSkinItems } from '@/components/interface-skin-menu'
- import { SignOutDialog } from '@/components/sign-out-dialog'
- import { Avatar, AvatarFallback } from '@/components/ui/avatar'
- import { Button } from '@/components/ui/button'
-@@ -29,6 +37,9 @@ import {
-   DropdownMenuContent,
-   DropdownMenuItem,
-   DropdownMenuSeparator,
-+  DropdownMenuSub,
-+  DropdownMenuSubTrigger,
-+  DropdownMenuSubContent,
-   DropdownMenuTrigger,
- } from '@/components/ui/dropdown-menu'
- import useDialogState from '@/hooks/use-dialog'
-@@ -40,7 +51,13 @@ import { useAuthStore } from '@/stores/auth-store'
+@@ -40,7 +47,13 @@ import { useAuthStore } from '@/stores/auth-store'
  
  const avatarFallbackClassName = 'font-semibold text-white'
  
@@ -1117,7 +1093,7 @@ index 1e9f22c..fe554d7 100644
    const { t } = useTranslation()
    const navigate = useNavigate()
    const [open, setOpen] = useDialogState()
-@@ -60,7 +77,13 @@ export function ProfileDropdown() {
+@@ -60,7 +73,13 @@ export function ProfileDropdown() {
      <>
        <DropdownMenu modal={false}>
          <DropdownMenuTrigger
@@ -1132,19 +1108,10 @@ index 1e9f22c..fe554d7 100644
          >
            <Avatar className='size-6'>
              <AvatarFallback
-@@ -103,6 +126,21 @@ export function ProfileDropdown() {
+@@ -103,6 +122,12 @@ export function ProfileDropdown() {
  
            <DropdownMenuSeparator />
  
-+          <DropdownMenuSub>
-+            <DropdownMenuSubTrigger>
-+              <Palette aria-hidden='true' />
-+              {t('Interface skin')}
-+            </DropdownMenuSubTrigger>
-+            <DropdownMenuSubContent>
-+              <InterfaceSkinItems />
-+            </DropdownMenuSubContent>
-+          </DropdownMenuSub>
 +          {props.onOpenThemeSettings && (
 +            <DropdownMenuItem onClick={props.onOpenThemeSettings}>
 +              <Palette />
@@ -1156,10 +1123,10 @@ index 1e9f22c..fe554d7 100644
              {t('Profile')}
 diff --git a/web/src/components/site-copyright.tsx b/web/src/components/site-copyright.tsx
 new file mode 100644
-index 0000000..ce567f9
+index 0000000..37189da
 --- /dev/null
 +++ b/web/src/components/site-copyright.tsx
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,102 @@
 +/*
 +Copyright (C) 2023-2026 QuantumNous
 +
@@ -1189,7 +1156,7 @@ index 0000000..ce567f9
 +const LINK_CLASS =
 +  'text-muted-foreground hover:text-foreground rounded-sm underline-offset-2 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 +
-+export function SiteCopyrightLinks() {
++export function SiteCopyrightLinks(props: { compact?: boolean }) {
 +  const { t } = useTranslation()
 +  const { status } = useStatus()
 +  return (
@@ -1199,9 +1166,13 @@ index 0000000..ce567f9
 +        target='_blank'
 +        rel='noopener noreferrer'
 +        data-testid='site-source-link'
++        title={t('Frontend source code (AGPL-3.0)')}
++        aria-label={t('Frontend source code (AGPL-3.0)')}
 +        className={LINK_CLASS}
 +      >
-+        {t('Frontend source code (AGPL-3.0)')}
++        {props.compact
++          ? t('Source (AGPL-3.0)')
++          : t('Frontend source code (AGPL-3.0)')}
 +      </a>
 +      <span aria-hidden='true'>·</span>
 +      <a
@@ -1212,12 +1183,12 @@ index 0000000..ce567f9
 +      >
 +        © {new Date().getFullYear()} {t('New API')}
 +      </a>
-+      {status?.user_agreement_enabled && (
++      {!props.compact && status?.user_agreement_enabled && (
 +        <Link to='/user-agreement' className={LINK_CLASS}>
 +          {t('User Agreement')}
 +        </Link>
 +      )}
-+      {status?.privacy_policy_enabled && (
++      {!props.compact && status?.privacy_policy_enabled && (
 +        <Link to='/privacy-policy' className={LINK_CLASS}>
 +          {t('Privacy Policy')}
 +        </Link>
@@ -1236,18 +1207,63 @@ index 0000000..ce567f9
 +  return (
 +    <footer
 +      data-testid='site-copyright'
++      data-slot='site-copyright'
++      data-compact={compact ? '' : undefined}
 +      className={cn(
 +        'shrink-0 text-center text-xs',
-+        compact ? 'px-4 py-1.5' : 'pt-6',
++        compact ? 'site-copyright-compact px-1 py-1' : 'pt-6',
 +        className
 +      )}
 +    >
-+      <p className='flex flex-wrap items-center justify-center gap-x-2 gap-y-1'>
-+        <SiteCopyrightLinks />
++      <p
++        data-slot='site-copyright-line'
++        className={cn(
++          'items-center justify-center',
++          compact
++            ? 'inline-flex gap-x-1 whitespace-nowrap'
++            : 'inline-flex flex-wrap gap-x-2 gap-y-1'
++        )}
++      >
++        <SiteCopyrightLinks compact={compact} />
 +      </p>
 +    </footer>
 +  )
 +}
+diff --git a/web/src/components/ui/icon-badge.tsx b/web/src/components/ui/icon-badge.tsx
+index 494889b..24d00c1 100644
+--- a/web/src/components/ui/icon-badge.tsx
++++ b/web/src/components/ui/icon-badge.tsx
+@@ -73,6 +73,8 @@ interface IconBadgeProps {
+ export function IconBadge(props: IconBadgeProps) {
+   return (
+     <span
++      data-slot='icon-badge'
++      data-tone={props.tone ?? 'neutral'}
+       className={cn(
+         iconBadgeVariants({ tone: props.tone, size: props.size }),
+         props.className
+diff --git a/web/src/components/ui/sidebar.tsx b/web/src/components/ui/sidebar.tsx
+index db465a6..48484e1 100644
+--- a/web/src/components/ui/sidebar.tsx
++++ b/web/src/components/ui/sidebar.tsx
+@@ -73,6 +73,11 @@ function useSidebar() {
+   return context
+ }
+ 
++/** Like `useSidebar`, but returns null outside a SidebarProvider (public pages). */
++function useOptionalSidebar() {
++  return React.useContext(SidebarContext)
++}
++
+ function SidebarProvider({
+   defaultOpen = true,
+   open: openProp,
+@@ -738,4 +743,5 @@ export {
+   SidebarSeparator,
+   SidebarTrigger,
+   useSidebar,
++  useOptionalSidebar,
+ }
 diff --git a/web/src/context/__tests__/theme-boot-script.test.ts b/web/src/context/__tests__/theme-boot-script.test.ts
 index 8836166..c3a3b71 100644
 --- a/web/src/context/__tests__/theme-boot-script.test.ts
@@ -1427,6 +1443,19 @@ index 4e6d05e..032893f 100644
 +    expect(document.body).toHaveAttribute('data-theme-font', 'system')
 +  })
 +})
+diff --git a/web/src/context/layout-provider.tsx b/web/src/context/layout-provider.tsx
+index 7528fd9..2138fbf 100644
+--- a/web/src/context/layout-provider.tsx
++++ b/web/src/context/layout-provider.tsx
+@@ -102,3 +102,8 @@ export function useLayout() {
+   }
+   return context
+ }
++
++/** Like `useLayout`, but returns null outside a LayoutProvider (public pages). */
++export function useOptionalLayout() {
++  return useContext(LayoutContext)
++}
 diff --git a/web/src/context/theme-customization-provider.tsx b/web/src/context/theme-customization-provider.tsx
 index 2d8e4ee..efd9692 100644
 --- a/web/src/context/theme-customization-provider.tsx
@@ -1633,6 +1662,627 @@ index ba3a5bf..2ab575f 100644
 +    </PublicLayout>
    )
  }
+diff --git a/web/src/features/dashboard/components/overview/overview-dashboard.tsx b/web/src/features/dashboard/components/overview/overview-dashboard.tsx
+index 9282490..d01210d 100644
+--- a/web/src/features/dashboard/components/overview/overview-dashboard.tsx
++++ b/web/src/features/dashboard/components/overview/overview-dashboard.tsx
+@@ -48,6 +48,7 @@ import {
+ } from '@/components/page-transition'
+ import { Button } from '@/components/ui/button'
+ import { IconBadge, type IconBadgeTone } from '@/components/ui/icon-badge'
++import { useThemeCustomization } from '@/context/theme-customization-provider'
+ import { fetchTokenKey, getApiKeys } from '@/features/keys/api'
+ import type { ApiKey } from '@/features/keys/types'
+ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+@@ -66,6 +67,7 @@ import {
+ import { AnnouncementsPanel } from './announcements-panel'
+ import { ApiInfoPanel } from './api-info-panel'
+ import { FAQPanel } from './faq-panel'
++import { MonoSetupGuide } from './overview-mono-setup'
+ import { PerformanceHealthPanel } from './performance-health-panel'
+ import { SummaryCards } from './summary-cards'
+ import { UptimePanel } from './uptime-panel'
+@@ -92,7 +94,7 @@ type DashboardActionPath =
+   | '/usage-logs'
+   | '/pricing'
+ 
+-interface StartStep {
++export interface StartStep {
+   title: string
+   description: string
+   to: DashboardActionPath
+@@ -184,6 +186,18 @@ function buildCurlCommand(args: {
+ }
+ 
+ function SetupGuideBackdrop(props: { compact?: boolean }) {
++  const { customization } = useThemeCustomization()
++
++  if (customization.skin === 'mono') {
++    return (
++      <div
++        className='pointer-events-none absolute inset-0'
++        data-skin-part='setup-grid'
++        aria-hidden='true'
++      />
++    )
++  }
++
+   return (
+     <>
+       <div
+@@ -328,17 +342,22 @@ function RequestPreview(props: {
+       animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0, scale: 1 }}
+       transition={MOTION_TRANSITION.slow}
+       className='bg-background/75 relative overflow-hidden rounded-2xl border p-3 shadow-sm backdrop-blur'
++      data-skin-part='request-preview'
+     >
+       {!shouldReduceMotion && (
+         <motion.div
+           className='via-foreground/30 pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent to-transparent'
++          data-skin-part='request-preview-sweep'
+           animate={{ x: ['-100%', '100%'] }}
+           transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+           aria-hidden='true'
+         />
+       )}
+ 
+-      <div className='flex items-center justify-between gap-3 border-b pb-3'>
++      <div
++        className='flex items-center justify-between gap-3 border-b pb-3'
++        data-skin-part='request-preview-head'
++      >
+         <div className='flex min-w-0 items-center gap-2'>
+           <IconBadge tone='info'>
+             <TerminalSquare />
+@@ -373,7 +392,10 @@ function RequestPreview(props: {
+         )}
+       </div>
+ 
+-      <div className='bg-foreground/[0.035] my-3 rounded-xl p-3 font-mono text-xs'>
++      <div
++        className='bg-foreground/[0.035] my-3 rounded-xl p-3 font-mono text-xs'
++        data-skin-part='request-preview-code'
++      >
+         <div className='mb-2 flex items-center gap-1.5'>
+           <span className='bg-destructive size-2 rounded-full' />
+           <span className='bg-warning size-2 rounded-full' />
+@@ -400,6 +422,7 @@ function RequestPreview(props: {
+             <div
+               key={signal.label}
+               className='bg-muted/40 flex items-center justify-between gap-3 rounded-xl px-3 py-2'
++              data-skin-part='request-preview-signal'
+             >
+               <span className='flex min-w-0 items-center gap-2'>
+                 <IconBadge tone={signal.tone} size='xs'>
+@@ -409,7 +432,10 @@ function RequestPreview(props: {
+                   {signal.label}
+                 </span>
+               </span>
+-              <span className='text-muted-foreground shrink-0 text-xs'>
++              <span
++                className='text-muted-foreground shrink-0 text-xs'
++                data-skin-part='request-preview-signal-value'
++              >
+                 {signal.value}
+               </span>
+             </div>
+@@ -427,16 +453,23 @@ function QuickActionItem(props: { action: QuickAction }) {
+     <Button
+       variant='outline'
+       className='h-auto justify-start rounded-xl px-3 py-3 text-left'
++      data-skin-part='quick-action'
+       render={<Link to={props.action.to} />}
+     >
+-      <span className='bg-muted flex size-9 shrink-0 items-center justify-center rounded-lg'>
++      <span
++        className='bg-muted flex size-9 shrink-0 items-center justify-center rounded-lg'
++        data-skin-part='quick-action-icon'
++      >
+         <Icon className='size-4' aria-hidden='true' />
+       </span>
+       <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
+         <span className='truncate text-sm font-medium'>
+           {props.action.title}
+         </span>
+-        <span className='text-muted-foreground line-clamp-2 text-xs leading-relaxed'>
++        <span
++          className='text-muted-foreground line-clamp-2 text-xs leading-relaxed'
++          data-skin-part='quick-action-desc'
++        >
+           {props.action.description}
+         </span>
+       </span>
+@@ -452,6 +485,7 @@ function CompactQuickAction(props: { action: QuickAction }) {
+       variant='outline'
+       size='sm'
+       className='bg-background/70 h-8 min-w-24 gap-1.5 px-2.5'
++      data-skin-part='mono-button'
+       render={<Link to={props.action.to} />}
+     >
+       <Icon data-icon='inline-start' />
+@@ -462,6 +496,8 @@ function CompactQuickAction(props: { action: QuickAction }) {
+ 
+ export function OverviewDashboard() {
+   const { t } = useTranslation()
++  const { customization } = useThemeCustomization()
++  const isMono = customization.skin === 'mono'
+   const setupGuideId = useId()
+   const setupGuideToggleRef = useRef<HTMLButtonElement>(null)
+   const user = useAuthStore((state) => state.auth.user)
+@@ -637,18 +673,38 @@ export function OverviewDashboard() {
+             variant='ghost'
+             size='sm'
+             className='text-muted-foreground hover:text-foreground h-auto min-h-7 max-w-[60vw] whitespace-normal'
++            data-skin-part='mono-button'
+             aria-expanded={setupGuideExpanded}
+             aria-controls={setupGuideId}
+             onClick={handleSetupGuideToggle}
+           >
++            {isMono && <ListChecks data-icon='inline-start' />}
+             {t('Setup guide')}
+           </Button>
+         )}
+       </SectionPageLayout.Actions>
+       <SectionPageLayout.Content>
+-        <div className='flex flex-col gap-4'>
++        <div className='flex flex-col gap-4' data-skin-part='overview'>
+           <div id={setupGuideId} hidden={!setupGuideExpanded}>
+-            {setupGuideExpanded && (
++            {setupGuideExpanded && isMono && (
++              <MonoSetupGuide
++                steps={startSteps}
++                completedStepCount={completedStepCount}
++                setupGuideId={setupGuideId}
++                expanded={setupGuideExpanded}
++                onToggle={handleSetupGuideToggle}
++                requestPreview={
++                  <RequestPreview
++                    example={requestExample}
++                    signals={heroSignals}
++                  />
++                }
++                quickActions={visibleQuickActions.map((action) => (
++                  <QuickActionItem key={action.title} action={action} />
++                ))}
++              />
++            )}
++            {setupGuideExpanded && !isMono && (
+               <CardStaggerContainer className='grid items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]'>
+                 <CardStaggerItem className='bg-card h-full overflow-hidden rounded-2xl border shadow-xs'>
+                   <div className='relative h-full overflow-hidden p-4 sm:p-5'>
+@@ -734,11 +790,17 @@ export function OverviewDashboard() {
+           {!setupGuideExpanded && !setupComplete && (
+             <CardStaggerContainer>
+               <CardStaggerItem className='bg-card overflow-hidden rounded-2xl border shadow-xs'>
+-                <div className='relative overflow-hidden px-4 py-3 sm:px-5'>
++                <div
++                  className='relative overflow-hidden px-4 py-3 sm:px-5'
++                  data-skin-part='setup-collapsed'
++                >
+                   <SetupGuideBackdrop compact />
+                   <div className='relative flex flex-wrap items-center justify-between gap-3'>
+                     <div className='flex min-w-0 items-center gap-3'>
+-                      <span className='bg-background/70 flex size-9 shrink-0 items-center justify-center rounded-xl border shadow-xs'>
++                      <span
++                        className='bg-background/70 flex size-9 shrink-0 items-center justify-center rounded-xl border shadow-xs'
++                        data-skin-part='setup-collapsed-icon'
++                      >
+                         <Check
+                           className='text-success size-4'
+                           aria-hidden='true'
+@@ -749,7 +811,10 @@ export function OverviewDashboard() {
+                           <h3 className='truncate text-sm font-semibold'>
+                             {t('Setup guide')}
+                           </h3>
+-                          <span className='text-muted-foreground bg-background/60 rounded-md border px-2 py-0.5 text-xs'>
++                          <span
++                            className='text-muted-foreground bg-background/60 rounded-md border px-2 py-0.5 text-xs'
++                            data-skin-part='setup-progress'
++                          >
+                             {t('Setup progress: {{completed}}/{{total}}', {
+                               completed: completedStepCount,
+                               total: startSteps.length,
+@@ -773,6 +838,7 @@ export function OverviewDashboard() {
+                         variant='outline'
+                         size='sm'
+                         className='bg-background/70 h-8 min-w-28'
++                        data-skin-part='mono-button'
+                         aria-expanded={setupGuideExpanded}
+                         aria-controls={setupGuideId}
+                         onClick={handleSetupGuideToggle}
+diff --git a/web/src/features/dashboard/components/overview/overview-mono-setup.tsx b/web/src/features/dashboard/components/overview/overview-mono-setup.tsx
+new file mode 100644
+index 0000000..dc8d2aa
+--- /dev/null
++++ b/web/src/features/dashboard/components/overview/overview-mono-setup.tsx
+@@ -0,0 +1,177 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import { Link } from '@tanstack/react-router'
++import { Check, ChevronUp, Circle, KeyRound, RadioTower } from 'lucide-react'
++import type { ReactNode } from 'react'
++import { useTranslation } from 'react-i18next'
++
++import {
++  CardStaggerContainer,
++  CardStaggerItem,
++} from '@/components/page-transition'
++import { Button } from '@/components/ui/button'
++import { cn } from '@/lib/utils'
++
++import type { StartStep } from './overview-dashboard'
++
++/* Expanded setup guide for the mono skin: a hero row (copy + request
++ * preview), a full-width row of numbered steps divided by rules, and a
++ * recommended-actions strip. Only the arrangement differs from the default
++ * guide; data and handlers come from OverviewDashboard unchanged. */
++
++function MonoStartStep(props: { step: StartStep; index: number }) {
++  const Icon = props.step.icon
++  const StatusIcon = props.step.completed ? Check : Circle
++
++  return (
++    <li className='group relative min-w-0'>
++      <Link
++        to={props.step.to}
++        className='focus-visible:outline-ring relative flex h-full min-w-0 flex-col gap-8 p-6 transition-colors outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 sm:p-7'
++      >
++        <span
++          className='bg-foreground absolute inset-x-0 bottom-0 h-[3px] origin-left scale-x-0 transition-transform duration-500 group-hover:scale-x-100'
++          aria-hidden='true'
++        />
++        <span className='flex items-start justify-between gap-4'>
++          <span className='border-border text-foreground flex size-12 items-center justify-center border'>
++            <Icon className='size-5' aria-hidden='true' />
++          </span>
++          <span className='text-foreground/50 group-hover:text-foreground/70 font-mono text-5xl leading-none font-light tracking-tighter tabular-nums transition-colors'>
++            {String(props.index + 1).padStart(2, '0')}
++          </span>
++        </span>
++        <span className='flex flex-col'>
++          <span className='flex items-center gap-2'>
++            <StatusIcon
++              className={cn(
++                'size-4 shrink-0',
++                props.step.completed
++                  ? 'text-foreground'
++                  : 'text-foreground/25'
++              )}
++              aria-hidden='true'
++            />
++            <span className='text-lg font-medium tracking-tight'>
++              {props.step.title}
++            </span>
++          </span>
++          <span className='text-muted-foreground mt-2 max-w-sm text-sm leading-relaxed'>
++            {props.step.description}
++          </span>
++        </span>
++      </Link>
++    </li>
++  )
++}
++
++export function MonoSetupGuide(props: {
++  steps: StartStep[]
++  completedStepCount: number
++  setupGuideId: string
++  expanded: boolean
++  onToggle: () => void
++  requestPreview: ReactNode
++  quickActions: ReactNode
++}) {
++  const { t } = useTranslation()
++
++  return (
++    <CardStaggerContainer className='flex flex-col gap-5'>
++      <CardStaggerItem className='border-border bg-background relative overflow-hidden border'>
++        <div
++          className='pointer-events-none absolute inset-0'
++          data-skin-part='setup-grid'
++          aria-hidden='true'
++        />
++        <div className='relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-0'>
++          <div className='flex min-w-0 flex-col justify-between gap-8'>
++            <div>
++              <div className='flex flex-wrap items-center gap-3'>
++                <span className='border-foreground bg-foreground text-background inline-flex items-center gap-2 border px-3 py-1.5 font-mono text-[10px] font-semibold tracking-[0.16em] uppercase'>
++                  <RadioTower className='size-3.5' aria-hidden='true' />
++                  {t('Get started')}
++                </span>
++                <span className='text-muted-foreground font-mono text-xs tabular-nums'>
++                  {props.completedStepCount}/{props.steps.length}
++                </span>
++              </div>
++              <h3 className='text-foreground mt-5 max-w-xl text-[clamp(2rem,3.8vw,3.25rem)] leading-[1.1] font-semibold tracking-[-0.03em]'>
++                {t('Build on your API gateway in minutes')}
++              </h3>
++              <p className='text-muted-foreground mt-4 max-w-lg text-sm leading-relaxed sm:text-base'>
++                {t(
++                  'A focused home for keys, balance, routing, and service health.'
++                )}
++              </p>
++            </div>
++
++            <div className='flex flex-wrap items-center gap-3'>
++              <Button
++                className='border-foreground bg-foreground text-background hover:bg-background hover:text-foreground h-11 border px-6 transition-none'
++                render={<Link to='/keys' />}
++              >
++                <KeyRound data-icon='inline-start' />
++                {t('Create API Key')}
++              </Button>
++              <Button
++                variant='outline'
++                className='border-foreground bg-background text-foreground hover:bg-foreground hover:text-background dark:border-foreground dark:bg-background dark:hover:bg-foreground h-11 border px-5 font-mono text-xs tracking-[0.14em] uppercase transition-none'
++                aria-expanded={props.expanded}
++                aria-controls={props.setupGuideId}
++                onClick={props.onToggle}
++              >
++                <ChevronUp data-icon='inline-start' />
++                {t('Hide setup guide')}
++              </Button>
++            </div>
++          </div>
++
++          <div className='flex min-w-0 flex-col gap-5 lg:pl-7'>
++            {props.requestPreview}
++          </div>
++        </div>
++      </CardStaggerItem>
++
++      <CardStaggerItem className='border-border bg-background overflow-hidden border'>
++        <ol className='divide-border grid divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0'>
++          {props.steps.map((step, index) => (
++            <MonoStartStep key={step.title} step={step} index={index} />
++          ))}
++        </ol>
++      </CardStaggerItem>
++
++      <CardStaggerItem className='border-border bg-background border p-5'>
++        <div className='flex flex-wrap items-center justify-between gap-5'>
++          <div>
++            <div className='text-muted-foreground font-mono text-[11px] font-semibold tracking-[0.18em] uppercase'>
++              {t('Recommended actions')}
++            </div>
++            <h3 className='mt-2 text-2xl font-light tracking-tight'>
++              {t('Keep the platform ready')}
++            </h3>
++          </div>
++          <div className='grid w-full gap-3 sm:grid-cols-2 xl:w-auto xl:grid-cols-4'>
++            {props.quickActions}
++          </div>
++        </div>
++      </CardStaggerItem>
++    </CardStaggerContainer>
++  )
++}
+diff --git a/web/src/features/dashboard/components/overview/performance-health-panel.tsx b/web/src/features/dashboard/components/overview/performance-health-panel.tsx
+index 1ab6566..06e17e3 100644
+--- a/web/src/features/dashboard/components/overview/performance-health-panel.tsx
++++ b/web/src/features/dashboard/components/overview/performance-health-panel.tsx
+@@ -61,8 +61,14 @@ export function PerformanceHealthPanel() {
+   const hasData = models.length > 0
+ 
+   return (
+-    <section className='bg-card h-full overflow-hidden rounded-2xl border shadow-xs'>
+-      <div className='flex items-center gap-2 border-b px-4 py-3 sm:px-5'>
++    <section
++      className='bg-card h-full overflow-hidden rounded-2xl border shadow-xs'
++      data-skin-part='panel'
++    >
++      <div
++        className='flex items-center gap-2 border-b px-4 py-3 sm:px-5'
++        data-skin-part='panel-header'
++      >
+         <IconBadge tone='success' size='sm'>
+           <HeartPulse />
+         </IconBadge>
+@@ -109,7 +115,10 @@ export function PerformanceHealthPanel() {
+         ) : (
+           hasData && (
+             <div>
+-              <span className='text-muted-foreground mb-1 block text-[11px] font-medium'>
++              <span
++                className='text-muted-foreground mb-1 block text-[11px] font-medium'
++                data-skin-part='panel-eyebrow'
++              >
+                 {t('Top models by traffic')}
+               </span>
+               <div className='grid grid-cols-1 gap-x-4 sm:grid-cols-2'>
+@@ -159,7 +168,10 @@ function MetricCell(props: {
+ }) {
+   const Icon = props.icon
+   return (
+-    <div className='bg-muted/40 rounded-xl px-3 py-2.5'>
++    <div
++      className='bg-muted/40 rounded-xl px-3 py-2.5'
++      data-skin-part='panel-metric'
++    >
+       <div className='text-muted-foreground flex items-center gap-1.5 text-[11px] font-medium'>
+         <IconBadge tone={props.tone} size='xs'>
+           <Icon />
+diff --git a/web/src/features/dashboard/components/overview/summary-cards.tsx b/web/src/features/dashboard/components/overview/summary-cards.tsx
+index 474ce16..150d612 100644
+--- a/web/src/features/dashboard/components/overview/summary-cards.tsx
++++ b/web/src/features/dashboard/components/overview/summary-cards.tsx
+@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next'
+ 
+ import { StaggerContainer, StaggerItem } from '@/components/page-transition'
+ import { Button } from '@/components/ui/button'
++import { useThemeCustomization } from '@/context/theme-customization-provider'
+ import { getUserQuotaDates } from '@/features/dashboard/api'
+ import { useSummaryCardsConfig } from '@/features/dashboard/hooks/use-dashboard-config'
+ import type { QuotaDataItem } from '@/features/dashboard/types'
+@@ -141,6 +142,8 @@ export function SummaryCards() {
+   const { t } = useTranslation()
+   const user = useAuthStore((state) => state.auth.user)
+   const { status, loading } = useStatus()
++  const { customization } = useThemeCustomization()
++  const isMono = customization.skin === 'mono'
+ 
+   const summaryTimeRange = useMemo(() => computeTimeRange(1), [])
+   const remainQuota = Number(user?.quota ?? 0)
+@@ -253,12 +256,29 @@ export function SummaryCards() {
+   })
+ 
+   return (
+-    <div className='bg-card overflow-hidden rounded-2xl border shadow-xs'>
+-      <div className='grid xl:grid-cols-[minmax(0,1fr)_19rem]'>
+-        <div className='flex flex-col gap-2.5 p-3 sm:gap-3 sm:p-5'>
++    <div
++      className='bg-card overflow-hidden rounded-2xl border shadow-xs'
++      data-skin-part='overview-summary'
++    >
++      <div
++        className='grid xl:grid-cols-[minmax(0,1fr)_19rem]'
++        data-skin-part='summary-grid'
++      >
++        <div
++          className='flex flex-col gap-2.5 p-3 sm:gap-3 sm:p-5'
++          data-skin-part='summary-main'
++        >
+           <div className='flex flex-wrap items-start justify-between gap-3'>
+             <div className='flex flex-col gap-1'>
+-              <h3 className='text-sm font-semibold sm:text-base'>
++              {isMono && (
++                <div aria-hidden='true' data-skin-part='summary-eyebrow'>
++                  {t('Usage at a glance')}
++                </div>
++              )}
++              <h3
++                className='text-sm font-semibold sm:text-base'
++                data-skin-part='summary-title'
++              >
+                 {t('Usage at a glance')}
+               </h3>
+               <p className='text-muted-foreground text-xs sm:text-sm'>
+@@ -288,15 +308,29 @@ export function SummaryCards() {
+           </StaggerContainer>
+         </div>
+ 
+-        <div className='flex flex-col justify-between gap-3 border-t bg-[linear-gradient(135deg,color-mix(in_oklch,var(--overview-accent-2)_12%,var(--background))_0%,color-mix(in_oklch,oklch(0.82_0.04_155)_8%,var(--background))_48%,color-mix(in_oklch,var(--overview-accent-1)_7%,var(--background))_100%)] p-3 sm:gap-4 sm:p-5 xl:border-t-0 xl:border-l'>
+-          <div className='flex flex-col gap-2 sm:gap-3'>
+-            <div className='flex items-center justify-between'>
+-              <span className='text-muted-foreground text-xs font-medium'>
++        <div
++          data-skin-part='summary-credit'
++          className='flex flex-col justify-between gap-3 border-t bg-[linear-gradient(135deg,color-mix(in_oklch,var(--overview-accent-2)_12%,var(--background))_0%,color-mix(in_oklch,oklch(0.82_0.04_155)_8%,var(--background))_48%,color-mix(in_oklch,var(--overview-accent-1)_7%,var(--background))_100%)] p-3 sm:gap-4 sm:p-5 xl:border-t-0 xl:border-l'
++        >
++          <div
++            className='flex flex-col gap-2 sm:gap-3'
++            data-skin-part='summary-credit-body'
++          >
++            <div
++              className='flex items-center justify-between'
++              data-skin-part='summary-credit-head'
++            >
++              <span
++                className='text-muted-foreground text-xs font-medium'
++                data-skin-part='summary-label'
++              >
+                 {t('Credit remaining')}
+               </span>
+               <span className='flex items-center gap-1.5'>
+                 <span
+                   className={cn('size-1.5 rounded-full', healthCfg.dotClass)}
++                  data-skin-part='health-dot'
++                  data-level={healthLevel}
+                   aria-hidden='true'
+                 />
+                 <span className='text-muted-foreground text-[11px] font-medium'>
+@@ -305,11 +339,17 @@ export function SummaryCards() {
+               </span>
+             </div>
+ 
+-            <div className='font-mono text-xl font-semibold tracking-tight sm:text-2xl'>
++            <div
++              className='font-mono text-xl font-semibold tracking-tight sm:text-2xl'
++              data-skin-part='summary-balance'
++            >
+               {formatQuota(remainQuota)}
+             </div>
+ 
+-            <div className='grid grid-cols-2 gap-2'>
++            <div
++              className='grid grid-cols-2 gap-2'
++              data-skin-part='summary-substats'
++            >
+               <div className='bg-background/60 rounded-lg px-2.5 py-2'>
+                 <div className='text-muted-foreground flex items-center gap-1 text-[11px] leading-none font-medium'>
+                   <Flame className='size-3 shrink-0' aria-hidden='true' />
+@@ -347,7 +387,11 @@ export function SummaryCards() {
+             </div>
+           </div>
+ 
+-          <Button className='justify-between' render={<Link to='/wallet' />}>
++          <Button
++            className='justify-between'
++            data-skin-part='summary-wallet'
++            render={<Link to='/wallet' />}
++          >
+             <span>{t('Wallet')}</span>
+             <ArrowRight data-icon='inline-end' />
+           </Button>
+diff --git a/web/src/features/dashboard/components/ui/panel-wrapper.tsx b/web/src/features/dashboard/components/ui/panel-wrapper.tsx
+index 00d5735..d57bac1 100644
+--- a/web/src/features/dashboard/components/ui/panel-wrapper.tsx
++++ b/web/src/features/dashboard/components/ui/panel-wrapper.tsx
+@@ -50,7 +50,10 @@ function PanelHeader(props: {
+   )
+ 
+   return (
+-    <div className='border-b px-4 py-3 sm:px-5'>
++    <div
++      className='border-b px-4 py-3 sm:px-5'
++      data-skin-part='panel-header'
++    >
+       {props.actions != null ? (
+         <div className='flex items-start justify-between gap-2'>
+           {heading}
+@@ -74,7 +77,7 @@ export function PanelWrapper(props: PanelWrapperProps) {
+ 
+   if (props.loading) {
+     return (
+-      <div className={frameClassName}>
++      <div className={frameClassName} data-skin-part='panel'>
+         <PanelHeader title={props.title} description={props.description} />
+         <div className={cn('p-4 sm:p-5', props.contentClassName)}>
+           <Skeleton className={`w-full ${height}`} />
+@@ -85,7 +88,7 @@ export function PanelWrapper(props: PanelWrapperProps) {
+ 
+   if (props.empty) {
+     return (
+-      <div className={frameClassName}>
++      <div className={frameClassName} data-skin-part='panel'>
+         <PanelHeader title={props.title} description={props.description} />
+         <div
+           className={cn(
+@@ -101,7 +104,7 @@ export function PanelWrapper(props: PanelWrapperProps) {
+   }
+ 
+   return (
+-    <div className={frameClassName}>
++    <div className={frameClassName} data-skin-part='panel'>
+       <PanelHeader
+         title={props.title}
+         description={props.description}
 diff --git a/web/src/features/errors/error-page-frame.tsx b/web/src/features/errors/error-page-frame.tsx
 new file mode 100644
 index 0000000..9a7e600
@@ -1990,6 +2640,819 @@ index ca6d471..d1f05ef 100644
 +    </ErrorPageFrame>
    )
  }
+diff --git a/web/src/features/home/components/mono/index.ts b/web/src/features/home/components/mono/index.ts
+new file mode 100644
+index 0000000..1c981d3
+--- /dev/null
++++ b/web/src/features/home/components/mono/index.ts
+@@ -0,0 +1,19 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++export { MonoHome } from './mono-home'
+diff --git a/web/src/features/home/components/mono/mono-cta.tsx b/web/src/features/home/components/mono/mono-cta.tsx
+new file mode 100644
+index 0000000..c181ab7
+--- /dev/null
++++ b/web/src/features/home/components/mono/mono-cta.tsx
+@@ -0,0 +1,60 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import { Link } from '@tanstack/react-router'
++import { useTranslation } from 'react-i18next'
++
++interface MonoCTAProps {
++  isAuthenticated?: boolean
++}
++
++export function MonoCTA(props: MonoCTAProps) {
++  const { t } = useTranslation()
++
++  if (props.isAuthenticated) {
++    return null
++  }
++
++  return (
++    <section className='relative z-10 px-5 pb-16 sm:px-8 md:pb-24'>
++      <div className='mx-auto max-w-6xl'>
++        <div className='mmh-inv mmh-cta px-5 py-12 sm:px-12 sm:py-16 md:py-24'>
++          <div className='mmh-label mmh-inv-muted mb-8'>{t('Invitation')}</div>
++          <h2 className='mmh-display text-[clamp(2.1rem,9vw,7rem)] uppercase'>
++            {t('Ready to simplify')}
++            <br />
++            {t('your AI integration?')}
++          </h2>
++          <p className='mmh-inv-muted mt-8 max-w-xl text-lg leading-relaxed'>
++            {t(
++              'Deploy your own gateway and start routing requests through your configured upstream services.'
++            )}
++          </p>
++          <div className='mt-10 flex flex-col gap-3 sm:mt-12 sm:flex-row sm:flex-wrap sm:gap-4'>
++            <Link to='/sign-up' className='mmh-btn mmh-btn-solid px-8'>
++              {t('Get Started')}
++            </Link>
++            <Link to='/pricing' className='mmh-btn mmh-btn-outline px-8'>
++              {t('View Pricing')}
++            </Link>
++          </div>
++        </div>
++      </div>
++    </section>
++  )
++}
+diff --git a/web/src/features/home/components/mono/mono-features.tsx b/web/src/features/home/components/mono/mono-features.tsx
+new file mode 100644
+index 0000000..9840bf1
+--- /dev/null
++++ b/web/src/features/home/components/mono/mono-features.tsx
+@@ -0,0 +1,96 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import { Code, DollarSign, Gauge, KeyRound, Shield, Users } from 'lucide-react'
++import { useTranslation } from 'react-i18next'
++
++export function MonoFeatures() {
++  const { t } = useTranslation()
++
++  const features = [
++    {
++      title: t('High Performance'),
++      desc: t('Support for high concurrency with automatic load balancing'),
++      icon: <Gauge className='size-6' strokeWidth={1.5} />,
++    },
++    {
++      title: t('Secure & Reliable'),
++      desc: t(
++        'Enterprise-grade security with comprehensive permission management'
++      ),
++      icon: <Shield className='size-6' strokeWidth={1.5} />,
++    },
++    {
++      title: t('Transparent Billing'),
++      desc: t('Pay-as-you-go with real-time usage monitoring'),
++      icon: <DollarSign className='size-6' strokeWidth={1.5} />,
++    },
++    {
++      title: t('Team Collaboration'),
++      desc: t('Multi-user management with flexible permission allocation'),
++      icon: <Users className='size-6' strokeWidth={1.5} />,
++    },
++    {
++      title: t('Developer Friendly'),
++      desc: t('Compatible API routes for common AI application workflows'),
++      icon: <Code className='size-6' strokeWidth={1.5} />,
++    },
++    {
++      title: t('API Key Management'),
++      desc: t('Create, rotate, and scope API keys with permission controls'),
++      icon: <KeyRound className='size-6' strokeWidth={1.5} />,
++    },
++  ]
++
++  return (
++    <section className='relative z-10 px-5 py-16 sm:px-8 md:py-24'>
++      <div className='mx-auto max-w-6xl'>
++        <div className='mb-10 grid gap-7 sm:mb-16 sm:gap-8 md:grid-cols-[1fr_auto] md:items-end'>
++          <div className='min-w-0'>
++            <div className='mmh-label mb-5'>{t('Index')}</div>
++            <h2 className='mmh-display text-[clamp(2.2rem,8vw,6rem)] uppercase'>
++              {t('Core Features')}
++            </h2>
++          </div>
++          <p className='mmh-muted max-w-xs border-l-2 pl-5 text-sm leading-relaxed'>
++            {t('Built for developers, designed for scale')}
++          </p>
++        </div>
++
++        <div className='mmh-fill grid gap-px border-4 sm:grid-cols-2 lg:grid-cols-3'>
++          {features.map((feature) => (
++            <div key={feature.title} className='mmh-feature p-5 sm:p-8'>
++              <div className='flex items-start justify-between gap-6'>
++                <span>{feature.icon}</span>
++                <span className='mmh-label mmh-feature-tag'>
++                  {t('Feature')}
++                </span>
++              </div>
++              <h3 className='mt-8 text-xl font-semibold tracking-tight sm:mt-14 sm:text-2xl'>
++                {feature.title}
++              </h3>
++              <p className='mmh-feature-desc mt-3 text-sm leading-relaxed'>
++                {feature.desc}
++              </p>
++            </div>
++          ))}
++        </div>
++      </div>
++    </section>
++  )
++}
+diff --git a/web/src/features/home/components/mono/mono-hero.tsx b/web/src/features/home/components/mono/mono-hero.tsx
+new file mode 100644
+index 0000000..5b0eee7
+--- /dev/null
++++ b/web/src/features/home/components/mono/mono-hero.tsx
+@@ -0,0 +1,99 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import { Link } from '@tanstack/react-router'
++import { useTranslation } from 'react-i18next'
++
++import { MonoRequestDemo } from './mono-request-demo'
++
++interface MonoHeroProps {
++  isAuthenticated?: boolean
++}
++
++export function MonoHero(props: MonoHeroProps) {
++  const { t } = useTranslation()
++  return (
++    <section className='mmh-hero relative z-10 border-b-4 px-5 pb-16 sm:px-8 md:pb-24 lg:pb-32'>
++      <div className='mx-auto max-w-6xl'>
++        <div className='mmh-hero-grid grid gap-10 sm:gap-14'>
++          <div className='mmh-hero-copy min-w-0'>
++            <div className='mb-8 flex items-center gap-3 sm:mb-10 sm:gap-4'>
++              <span className='size-3 border-2' aria-hidden />
++              <span className='mmh-label'>{t('AI Gateway')}</span>
++              <span className='mmh-fill h-px flex-1' aria-hidden />
++              <span className='mmh-label'>{t('Docs')}</span>
++            </div>
++
++            <h1 className='mmh-display mmh-hero-title uppercase'>
++              {t('API')}
++              <br />
++              {t('Gateway')}
++            </h1>
++
++            <p className='mmh-muted mt-7 max-w-xl text-base leading-relaxed sm:mt-10 sm:text-lg md:text-xl'>
++              {t('One standard API for models, routing, and usage analytics.')}
++            </p>
++
++            <div className='mt-8 flex flex-col items-stretch gap-3 sm:mt-10 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4'>
++              {props.isAuthenticated ? (
++                <Link
++                  to='/dashboard'
++                  className='mmh-btn mmh-btn-solid px-6 sm:px-8'
++                >
++                  {t('Go to Dashboard')}
++                </Link>
++              ) : (
++                <Link
++                  to='/sign-up'
++                  className='mmh-btn mmh-btn-solid px-6 sm:px-8'
++                >
++                  {t('Get Started')}
++                </Link>
++              )}
++              <Link to='/pricing' className='mmh-btn mmh-btn-outline px-8'>
++                {t('View Pricing')}
++              </Link>
++            </div>
++
++            <div className='mmh-fill mt-10 grid max-w-2xl grid-cols-1 gap-px border sm:mt-14 sm:grid-cols-3'>
++              {[
++                t('Unified Routing'),
++                t('Transparent Billing'),
++                t('Team Collaboration'),
++              ].map((tag) => (
++                <div key={tag} className='mmh-surface px-5 py-5'>
++                  <span className='mmh-label'>{tag}</span>
++                </div>
++              ))}
++            </div>
++          </div>
++
++          <div className='mmh-surface flex w-full min-w-0 flex-col overflow-hidden border-4'>
++            <div className='flex shrink-0 items-center justify-between border-b px-5 py-4'>
++              <span className='mmh-label'>Request</span>
++              <span className='size-3 border-2' aria-hidden />
++            </div>
++            <div className='flex min-h-0 flex-1 flex-col'>
++              <MonoRequestDemo className='min-h-0 flex-1 border-0' />
++            </div>
++          </div>
++        </div>
++      </div>
++    </section>
++  )
++}
+diff --git a/web/src/features/home/components/mono/mono-home.tsx b/web/src/features/home/components/mono/mono-home.tsx
+new file mode 100644
+index 0000000..942f05f
+--- /dev/null
++++ b/web/src/features/home/components/mono/mono-home.tsx
+@@ -0,0 +1,52 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import { MonoCTA } from './mono-cta'
++import { MonoFeatures } from './mono-features'
++import { MonoHero } from './mono-hero'
++
++interface MonoHomeProps {
++  isAuthenticated?: boolean
++}
++
++/**
++ * Landing page for the `mono` interface skin: the editorial black-and-white
++ * layout (serif display headline, REQUEST panel, feature index, inverted
++ * invitation). Styles live in styles/skin-mono-home.css.
++ */
++export function MonoHome(props: MonoHomeProps) {
++  return (
++    <main className='mmh relative flex min-h-svh flex-col overflow-hidden'>
++      <div aria-hidden className='pointer-events-none absolute inset-0'>
++        <div
++          className='mmh-gutter absolute inset-y-0 left-8 hidden w-px xl:block'
++        />
++        <div
++          className='mmh-gutter absolute inset-y-0 right-8 hidden w-px xl:block'
++        />
++      </div>
++      <MonoHero isAuthenticated={props.isAuthenticated} />
++      <hr className='mmh-rule relative z-10 mx-6 md:mx-10' />
++      <MonoFeatures />
++      {props.isAuthenticated ? null : (
++        <hr className='mmh-rule relative z-10 mx-6 md:mx-10' />
++      )}
++      <MonoCTA isAuthenticated={props.isAuthenticated} />
++    </main>
++  )
++}
+diff --git a/web/src/features/home/components/mono/mono-request-demo.tsx b/web/src/features/home/components/mono/mono-request-demo.tsx
+new file mode 100644
+index 0000000..01405be
+--- /dev/null
++++ b/web/src/features/home/components/mono/mono-request-demo.tsx
+@@ -0,0 +1,451 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import { useState, useEffect, useRef, type ReactNode } from 'react'
++
++import { cn } from '@/lib/utils'
++
++interface ApiDemoConfig {
++  id: string
++  label: string
++  method: 'POST' | 'GET'
++  endpoint: string
++  headers: string[]
++  request: string[]
++  response: string[]
++  tokens: number
++  latency: number
++}
++
++const API_DEMOS: ApiDemoConfig[] = [
++  {
++    id: 'gpt-chat',
++    label: 'Chat',
++    method: 'POST',
++    endpoint: '/v1/chat/completions',
++    headers: ['"Authorization: Bearer sk-••••"'],
++    request: [
++      '"model": "your-model",',
++      '"messages": [',
++      '  { "role": "user", "content": "..." }',
++      ']',
++    ],
++    response: [
++      '{',
++      '  "choices": [{ "content": <text> }],',
++      '  "usage": { "total_tokens": <tokens> }',
++      '}',
++    ],
++    tokens: 27,
++    latency: 142,
++  },
++  {
++    id: 'responses',
++    label: 'Responses',
++    method: 'POST',
++    endpoint: '/v1/responses',
++    headers: ['"Authorization: Bearer sk-••••"'],
++    request: ['"model": "your-model",', '"input": "..."'],
++    response: [
++      '{',
++      '  "output": [{ "text": <text> }],',
++      '  "usage": { "total_tokens": <tokens> }',
++      '}',
++    ],
++    tokens: 31,
++    latency: 168,
++  },
++  {
++    id: 'claude',
++    label: 'Claude',
++    method: 'POST',
++    endpoint: '/v1/messages',
++    headers: ['"x-api-key: sk-••••"', '"anthropic-version: 2023-06-01"'],
++    request: [
++      '"model": "your-model",',
++      '"max_tokens": 1024,',
++      '"messages": [',
++      '  { "role": "user", "content": "..." }',
++      ']',
++    ],
++    response: [
++      '{',
++      '  "content": [{ "text": <text> }],',
++      '  "usage": { "input_tokens": <in>, "output_tokens": <out> }',
++      '}',
++    ],
++    tokens: 29,
++    latency: 156,
++  },
++  {
++    id: 'gemini',
++    label: 'Gemini',
++    method: 'POST',
++    endpoint: '/v1beta/models/{model}:generateContent',
++    headers: ['"x-goog-api-key: sk-••••"'],
++    request: [
++      '"contents": [',
++      '  { "role": "user",',
++      '    "parts": [{ "text": "..." }] }',
++      ']',
++    ],
++    response: [
++      '{',
++      '  "candidates": [{ "text": <text> }],',
++      '  "usageMetadata": { "totalTokenCount": <tokens> }',
++      '}',
++    ],
++    tokens: 25,
++    latency: 93,
++  },
++]
++
++const CYCLE_INTERVAL = 4500
++const TRANSITION_MS = 220
++
++interface MonoRequestDemoProps {
++  className?: string
++}
++
++/**
++ * mono skin: the REQUEST panel of the landing hero. Cycles through a few
++ * gateway-compatible request shapes; colours come from skin-mono-home.css so
++ * the panel inverts in dark mode.
++ */
++export function MonoRequestDemo(props: MonoRequestDemoProps) {
++  const [activeIndex, setActiveIndex] = useState(0)
++  const [transitioning, setTransitioning] = useState(false)
++  const intervalRef = useRef<ReturnType<typeof setInterval>>(undefined)
++  const timeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined)
++
++  useEffect(() => {
++    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
++    if (mq.matches) return
++
++    intervalRef.current = setInterval(() => {
++      setTransitioning(true)
++      timeoutRef.current = setTimeout(() => {
++        setActiveIndex((prev) => (prev + 1) % API_DEMOS.length)
++        setTransitioning(false)
++      }, TRANSITION_MS)
++    }, CYCLE_INTERVAL)
++
++    return () => {
++      if (intervalRef.current) clearInterval(intervalRef.current)
++      if (timeoutRef.current) clearTimeout(timeoutRef.current)
++    }
++  }, [])
++
++  const handleSelect = (index: number) => {
++    if (index === activeIndex) return
++    if (intervalRef.current) clearInterval(intervalRef.current)
++    if (timeoutRef.current) clearTimeout(timeoutRef.current)
++    setTransitioning(true)
++    timeoutRef.current = setTimeout(() => {
++      setActiveIndex(index)
++      setTransitioning(false)
++    }, TRANSITION_MS)
++  }
++
++  const demo = API_DEMOS[activeIndex]
++
++  return (
++    <div
++      className={cn(
++        'flex min-h-0 w-full max-w-none flex-1 flex-col',
++        props.className
++      )}
++    >
++      <div className='mmh-surface flex min-h-[32rem] w-full flex-1 flex-col border-t-2'>
++        {/* Tab strip */}
++        <div className='flex overflow-x-auto border-b'>
++          {API_DEMOS.map((item, index) => {
++            const isActive = index === activeIndex
++            return (
++              <button
++                key={item.id}
++                type='button'
++                onClick={() => handleSelect(index)}
++                data-active={isActive ? 'true' : undefined}
++                aria-pressed={isActive}
++                className='mmh-tab -mb-px min-w-20 shrink-0 border-r px-4 py-3 font-mono text-[10px] tracking-[0.18em] uppercase'
++              >
++                {item.label}
++              </button>
++            )
++          })}
++          <div className='ml-auto hidden min-w-24 items-center justify-end border-l px-4 py-3 sm:flex'>
++            <span className='mmh-label'>200 OK</span>
++          </div>
++        </div>
++
++        {/* Endpoint row */}
++        <div className='flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-5 py-4'>
++          <span className='border px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.16em] uppercase'>
++            {demo.method}
++          </span>
++          <code
++            className={cn(
++              'min-w-0 flex-1 truncate font-mono text-xs transition-opacity duration-100',
++              transitioning ? 'opacity-0' : 'opacity-100'
++            )}
++          >
++            {demo.endpoint}
++          </code>
++        </div>
++
++        <div className='flex min-h-0 flex-1 flex-col font-mono text-[11px] leading-relaxed sm:text-xs'>
++          <div className='min-h-0 flex-1'>
++            <RequestBlock demo={demo} transitioning={transitioning} />
++            <ResponseBlock demo={demo} transitioning={transitioning} />
++          </div>
++
++          <div className='mmh-inv mt-auto grid grid-cols-2 border-t-2 sm:grid-cols-4'>
++            <MetricCell label='ms' value={String(demo.latency)} />
++            <MetricCell label='tokens' value={String(demo.tokens)} />
++            <MetricCell
++              label='cost'
++              value={`$${(demo.tokens * 0.00003).toFixed(5)}`}
++            />
++            <MetricCell label='stream' value='sse' />
++          </div>
++        </div>
++      </div>
++    </div>
++  )
++}
++
++function MetricCell(props: { label: string; value: string }) {
++  return (
++    <div className='mmh-metric border-r px-3 py-3 last:border-r-0 sm:px-4'>
++      <div className='mmh-label mmh-inv-muted'>{props.label}</div>
++      <div className='mt-2 font-mono text-sm tabular-nums'>{props.value}</div>
++    </div>
++  )
++}
++
++function RequestBlock(props: { demo: ApiDemoConfig; transitioning: boolean }) {
++  const { demo, transitioning } = props
++
++  return (
++    <div className='relative min-w-0 px-4 py-3.5 sm:px-5 sm:py-4'>
++      <SectionLabel>Request</SectionLabel>
++      <div
++        className={cn(
++          'mt-2 transition-opacity duration-100',
++          transitioning ? 'opacity-0' : 'opacity-100'
++        )}
++      >
++        <CodeLine>
++          <Command>curl</Command> <Flag>-X</Flag> <Flag>POST</Flag>{' '}
++          <StringText>&quot;{demo.endpoint}&quot;</StringText>{' '}
++          <Muted>{'\\'}</Muted>
++        </CodeLine>
++        {demo.headers.map((header) => (
++          <CodeLine key={header} indent={2}>
++            <Flag>-H</Flag> <StringText>{header}</StringText>{' '}
++            <Muted>{'\\'}</Muted>
++          </CodeLine>
++        ))}
++        <CodeLine indent={2}>
++          <Flag>-d</Flag> <StringText>&apos;{'{'}</StringText>
++        </CodeLine>
++        {demo.request.map((line, i) => (
++          // Static code lines can repeat and never reorder independently.
++          // eslint-disable-next-line react/no-array-index-key
++          <CodeLine key={i} indent={4}>
++            {renderJsonLine(line)}
++          </CodeLine>
++        ))}
++        <CodeLine indent={2}>
++          <StringText>{'}'}&apos;</StringText>
++        </CodeLine>
++      </div>
++    </div>
++  )
++}
++
++function ResponseBlock(props: { demo: ApiDemoConfig; transitioning: boolean }) {
++  const { demo, transitioning } = props
++
++  return (
++    <div className='mmh-subtle relative min-w-0 border-t px-4 py-3.5 sm:px-5 sm:py-4'>
++      <SectionLabel>Response</SectionLabel>
++      <div
++        className={cn(
++          'mt-2 transition-opacity duration-100',
++          transitioning ? 'opacity-0' : 'opacity-100'
++        )}
++      >
++        {demo.response.map((line, i) => (
++          // Static code lines can repeat and never reorder independently.
++          // eslint-disable-next-line react/no-array-index-key
++          <CodeLine key={i}>{renderResponseLine(line, demo)}</CodeLine>
++        ))}
++      </div>
++    </div>
++  )
++}
++
++function SectionLabel(props: { children: ReactNode }) {
++  return <span className='mmh-label mmh-faint'>{props.children}</span>
++}
++
++const STRING_RE = /"[^"]*"/g
++const PLACEHOLDER_RE = /<[a-z]+>/gi
++
++function renderJsonLine(line: string): ReactNode {
++  if (!line.trim()) return <Muted> </Muted>
++  return tokenize(line)
++}
++
++function renderResponseLine(line: string, demo: ApiDemoConfig): ReactNode {
++  if (!line.trim()) return <Muted> </Muted>
++
++  const segments: ReactNode[] = []
++  let cursor = 0
++  const matches = [...line.matchAll(PLACEHOLDER_RE)]
++
++  if (matches.length === 0) return tokenize(line)
++
++  matches.forEach((match) => {
++    const start = match.index ?? 0
++    if (start > cursor) {
++      segments.push(
++        <span key={`pre-${start}`}>{tokenize(line.slice(cursor, start))}</span>
++      )
++    }
++    const placeholder = match[0]
++    if (placeholder === '<text>') {
++      segments.push(
++        <Accent key={`ph-${start}`}>{`"${truncateResponse(demo)}"`}</Accent>
++      )
++    } else if (placeholder === '<tokens>') {
++      segments.push(<NumberText key={`ph-${start}`}>{demo.tokens}</NumberText>)
++    } else if (placeholder === '<in>') {
++      segments.push(
++        <NumberText key={`ph-${start}`}>
++          {Math.floor(demo.tokens * 0.4)}
++        </NumberText>
++      )
++    } else if (placeholder === '<out>') {
++      segments.push(
++        <NumberText key={`ph-${start}`}>
++          {Math.ceil(demo.tokens * 0.6)}
++        </NumberText>
++      )
++    } else {
++      segments.push(<Muted key={`ph-${start}`}>{placeholder}</Muted>)
++    }
++    cursor = start + placeholder.length
++  })
++
++  if (cursor < line.length) {
++    segments.push(<span key='tail'>{tokenize(line.slice(cursor))}</span>)
++  }
++
++  return segments
++}
++
++function truncateResponse(demo: ApiDemoConfig): string {
++  const map: Record<string, string> = {
++    'gpt-chat': 'Chat request routed.',
++    responses: 'Response workflow ready.',
++    claude: 'Claude message routed.',
++    gemini: 'Gemini request served.',
++  }
++  return map[demo.id] ?? '...'
++}
++
++function tokenize(input: string): ReactNode {
++  // Split string into "..." string runs and the rest, then color keys/punct.
++  const segments: ReactNode[] = []
++  let cursor = 0
++  const matches = [...input.matchAll(STRING_RE)]
++
++  matches.forEach((match) => {
++    const start = match.index ?? 0
++    if (start > cursor) {
++      segments.push(
++        <Muted key={`m-${start}`}>{input.slice(cursor, start)}</Muted>
++      )
++    }
++    const text = match[0]
++    const after = input.slice(start + text.length).trimStart()
++    const isKey = after.startsWith(':')
++    if (isKey) {
++      segments.push(<Key key={`k-${start}`}>{text}</Key>)
++    } else {
++      segments.push(<StringText key={`s-${start}`}>{text}</StringText>)
++    }
++    cursor = start + text.length
++  })
++
++  if (cursor < input.length) {
++    segments.push(<Muted key='tail'>{input.slice(cursor)}</Muted>)
++  }
++
++  return segments
++}
++
++function CodeLine(props: { children: ReactNode; indent?: number }) {
++  return (
++    <div className='break-words whitespace-pre-wrap'>
++      {props.indent ? (
++        <span
++          aria-hidden
++          className='inline-block'
++          style={{ width: `${props.indent}ch` }}
++        />
++      ) : null}
++      {props.children}
++    </div>
++  )
++}
++
++function Command(props: { children: ReactNode }) {
++  return <span className='font-semibold'>{props.children}</span>
++}
++
++function Flag(props: { children: ReactNode }) {
++  return (
++    <span className='underline decoration-2 underline-offset-4'>
++      {props.children}
++    </span>
++  )
++}
++
++function Key(props: { children: ReactNode }) {
++  return <span>{props.children}</span>
++}
++
++function StringText(props: { children: ReactNode }) {
++  return <span className='mmh-muted italic'>{props.children}</span>
++}
++
++function NumberText(props: { children: ReactNode }) {
++  return <span className='font-semibold'>{props.children}</span>
++}
++
++function Muted(props: { children: ReactNode }) {
++  return <span className='mmh-faint'>{props.children}</span>
++}
++
++function Accent(props: { children: ReactNode }) {
++  return <span className='font-semibold'>{props.children}</span>
++}
 diff --git a/web/src/features/home/components/sections/cta.tsx b/web/src/features/home/components/sections/cta.tsx
 index cffb4ca..fffa752 100644
 --- a/web/src/features/home/components/sections/cta.tsx
@@ -2069,10 +3532,10 @@ index 4a08151..5b30142 100644
              </span>
            </h1>
 diff --git a/web/src/features/home/index.tsx b/web/src/features/home/index.tsx
-index c157d35..142c0e1 100644
+index c157d35..6017552 100644
 --- a/web/src/features/home/index.tsx
 +++ b/web/src/features/home/index.tsx
-@@ -19,8 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
+@@ -19,20 +19,22 @@ For commercial licensing, please contact support@quantumnous.com
  import { useCallback, useEffect, useRef } from 'react'
  import { useTranslation } from 'react-i18next'
  
@@ -2080,9 +3543,39 @@ index c157d35..142c0e1 100644
 -import { Footer } from '@/components/layout/components/footer'
 +import { PublicLayout } from '@/components/layout/components/public-layout'
  import { RichContent } from '@/components/rich-content'
++import { useThemeCustomization } from '@/context/theme-customization-provider'
  import { useTheme } from '@/context/theme-provider'
  import { isLikelyHtml } from '@/lib/content-format'
-@@ -127,7 +126,6 @@ export function Home() {
+ import { useAuthStore } from '@/stores/auth-store'
+ 
+ import { CTA, Features, Hero, HowItWorks, Stats } from './components'
++import { MonoHome } from './components/mono'
+ import { useHomePageContent } from './hooks'
+ 
+ export function Home() {
+   const { i18n, t } = useTranslation()
+   const iframeRef = useRef<HTMLIFrameElement>(null)
+   const { resolvedTheme } = useTheme()
++  const { customization } = useThemeCustomization()
+   const { auth } = useAuthStore()
+   const isAuthenticated = !!auth.user
+   const { content, isLoaded, isUrl } = useHomePageContent()
+@@ -120,6 +122,14 @@ export function Home() {
+     )
+   }
+ 
++  if (customization.skin === 'mono') {
++    return (
++      <PublicLayout showMainContainer={false}>
++        <MonoHome isAuthenticated={isAuthenticated} />
++      </PublicLayout>
++    )
++  }
++
+   return (
+     <PublicLayout showMainContainer={false}>
+       <Hero isAuthenticated={isAuthenticated} />
+@@ -127,7 +137,6 @@ export function Home() {
        <Features />
        <HowItWorks />
        <CTA isAuthenticated={isAuthenticated} />
@@ -2427,6 +3920,74 @@ index 0000000..9c7d5a4
 +  const isBelowWideDesktop = useMediaQuery(BELOW_WIDE_DESKTOP_QUERY)
 +  return isDesktop && isBelowWideDesktop
 +}
+diff --git a/web/src/hooks/use-measured-fit.ts b/web/src/hooks/use-measured-fit.ts
+new file mode 100644
+index 0000000..e9dff3c
+--- /dev/null
++++ b/web/src/hooks/use-measured-fit.ts
+@@ -0,0 +1,62 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
++
++/**
++ * Whether a row of links fits beside its neighbours, re-evaluated whenever
++ * one of the observed elements changes size (viewport, language, font load).
++ * A width breakpoint cannot answer this: label length depends on the locale
++ * and on links configured by the operator.
++ *
++ * `measure` must read natural widths that do not depend on the returned
++ * value, otherwise the result would oscillate.
++ */
++export function useMeasuredFit(
++  observed: RefObject<HTMLElement | null>[],
++  measure: () => boolean
++): boolean {
++  const [fits, setFits] = useState(true)
++  const measureRef = useRef(measure)
++  measureRef.current = measure
++  const observedRef = useRef(observed)
++  observedRef.current = observed
++
++  useLayoutEffect(() => {
++    const update = () => setFits(measureRef.current())
++    update()
++    if (typeof ResizeObserver === 'undefined') return
++    const observer = new ResizeObserver(update)
++    for (const ref of observedRef.current) {
++      if (ref.current) observer.observe(ref.current)
++    }
++    return () => observer.disconnect()
++  }, [])
++
++  return fits
++}
++
++/** Content-box width of an element. */
++export function innerWidth(element: HTMLElement): number {
++  const style = getComputedStyle(element)
++  return (
++    element.clientWidth -
++    parseFloat(style.paddingLeft || '0') -
++    parseFloat(style.paddingRight || '0')
++  )
++}
 diff --git a/web/src/hooks/use-mobile.ts b/web/src/hooks/use-mobile.ts
 index cb56ee6..e6471c7 100644
 --- a/web/src/hooks/use-mobile.ts
@@ -2556,10 +4117,10 @@ index b060375..82aec93 100644
      supportedLngs: ['en', 'zhCN', 'fr', 'ru', 'ja', 'vi', 'zhTW'],
      load: 'currentOnly',
 diff --git a/web/src/i18n/locales/en.json b/web/src/i18n/locales/en.json
-index bda09fb..432f43d 100644
+index bda09fb..8b98f03 100644
 --- a/web/src/i18n/locales/en.json
 +++ b/web/src/i18n/locales/en.json
-@@ -1,9 +1,23 @@
+@@ -1,9 +1,33 @@
  {
    "translation": {
 +    "auth.sessionCheck.title": "Unable to verify your session",
@@ -2580,14 +4141,24 @@ index bda09fb..432f43d 100644
 +    "Typography": "Typography",
 +    "Source code": "Source code",
 +    "Frontend source code (AGPL-3.0)": "Frontend source code (AGPL-3.0)",
++    "AI Gateway": "AI Gateway",
++    "Gateway": "Gateway",
++    "One standard API for models, routing, and usage analytics.": "One standard API for models, routing, and usage analytics.",
++    "Unified Routing": "Unified Routing",
++    "API Key Management": "API Key Management",
++    "Create, rotate, and scope API keys with permission controls": "Create, rotate, and scope API keys with permission controls",
++    "Built for developers, designed for scale": "Built for developers, designed for scale",
++    "Feature": "Feature",
++    "Invitation": "Invitation",
++    "Source (AGPL-3.0)": "Source · AGPL-3.0",
      "，": ", ",
      ", and": ", and",
      "，and ": ", and ",
 diff --git a/web/src/i18n/locales/fr.json b/web/src/i18n/locales/fr.json
-index b452f33..62b3a16 100644
+index b452f33..7d983f8 100644
 --- a/web/src/i18n/locales/fr.json
 +++ b/web/src/i18n/locales/fr.json
-@@ -1,9 +1,23 @@
+@@ -1,9 +1,24 @@
  {
    "translation": {
 +    "auth.sessionCheck.title": "Impossible de vérifier votre session",
@@ -2608,14 +4179,15 @@ index b452f33..62b3a16 100644
 +    "Typography": "Typographie",
 +    "Source code": "Code source",
 +    "Frontend source code (AGPL-3.0)": "Code source du frontend (AGPL-3.0)",
++    "Source (AGPL-3.0)": "Source · AGPL-3.0",
      "，": ", ",
      ", and": ", et",
      "，and ": " et ",
 diff --git a/web/src/i18n/locales/ja.json b/web/src/i18n/locales/ja.json
-index 214b02c..368187d 100644
+index 214b02c..b075be8 100644
 --- a/web/src/i18n/locales/ja.json
 +++ b/web/src/i18n/locales/ja.json
-@@ -1,9 +1,23 @@
+@@ -1,9 +1,24 @@
  {
    "translation": {
 +    "auth.sessionCheck.title": "セッションを確認できません",
@@ -2636,14 +4208,15 @@ index 214b02c..368187d 100644
 +    "Typography": "タイポグラフィ",
 +    "Source code": "ソースコード",
 +    "Frontend source code (AGPL-3.0)": "フロントエンドのソースコード（AGPL-3.0）",
++    "Source (AGPL-3.0)": "ソース · AGPL-3.0",
      "，": "、",
      ", and": "、および",
      "，and ": "、",
 diff --git a/web/src/i18n/locales/ru.json b/web/src/i18n/locales/ru.json
-index 9d98831..844509e 100644
+index 9d98831..ca261d5 100644
 --- a/web/src/i18n/locales/ru.json
 +++ b/web/src/i18n/locales/ru.json
-@@ -1,9 +1,23 @@
+@@ -1,9 +1,24 @@
  {
    "translation": {
 +    "auth.sessionCheck.title": "Не удалось проверить сеанс",
@@ -2664,14 +4237,15 @@ index 9d98831..844509e 100644
 +    "Typography": "Типографика",
 +    "Source code": "Исходный код",
 +    "Frontend source code (AGPL-3.0)": "Исходный код фронтенда (AGPL-3.0)",
++    "Source (AGPL-3.0)": "Код · AGPL-3.0",
      "，": ", ",
      ", and": ", и",
      "，and ": " и ",
 diff --git a/web/src/i18n/locales/vi.json b/web/src/i18n/locales/vi.json
-index 68498a0..8f22719 100644
+index 68498a0..29f92e4 100644
 --- a/web/src/i18n/locales/vi.json
 +++ b/web/src/i18n/locales/vi.json
-@@ -1,9 +1,23 @@
+@@ -1,9 +1,24 @@
  {
    "translation": {
 +    "auth.sessionCheck.title": "Không thể xác minh phiên đăng nhập",
@@ -2692,14 +4266,15 @@ index 68498a0..8f22719 100644
 +    "Typography": "Kiểu chữ",
 +    "Source code": "Mã nguồn",
 +    "Frontend source code (AGPL-3.0)": "Mã nguồn giao diện (AGPL-3.0)",
++    "Source (AGPL-3.0)": "Mã nguồn · AGPL-3.0",
      "，": ", ",
      ", and": ", và",
      "，and ": " và ",
 diff --git a/web/src/i18n/locales/zh-TW.json b/web/src/i18n/locales/zh-TW.json
-index ab7a867..448cd0f 100644
+index ab7a867..358d571 100644
 --- a/web/src/i18n/locales/zh-TW.json
 +++ b/web/src/i18n/locales/zh-TW.json
-@@ -1,9 +1,23 @@
+@@ -1,9 +1,33 @@
  {
    "translation": {
 +    "auth.sessionCheck.title": "暫時無法驗證工作階段",
@@ -2720,14 +4295,24 @@ index ab7a867..448cd0f 100644
 +    "Typography": "排版",
 +    "Source code": "原始碼",
 +    "Frontend source code (AGPL-3.0)": "本站前端原始碼（AGPL-3.0）",
++    "AI Gateway": "AI 閘道",
++    "Gateway": "閘道",
++    "One standard API for models, routing, and usage analytics.": "一個標準 API，統一接入模型、路由與用量分析。",
++    "Unified Routing": "統一路由",
++    "API Key Management": "API 金鑰管理",
++    "Create, rotate, and scope API keys with permission controls": "建立、輪換 API 金鑰並限定權限範圍",
++    "Built for developers, designed for scale": "為開發者打造，為規模而設計",
++    "Feature": "特性",
++    "Invitation": "邀請",
++    "Source (AGPL-3.0)": "原始碼 · AGPL-3.0",
      "，": "，",
      ", and": "，和",
      "，and ": "，並",
 diff --git a/web/src/i18n/locales/zh.json b/web/src/i18n/locales/zh.json
-index 52369e3..96891a1 100644
+index 52369e3..e62cd1a 100644
 --- a/web/src/i18n/locales/zh.json
 +++ b/web/src/i18n/locales/zh.json
-@@ -1,9 +1,23 @@
+@@ -1,9 +1,33 @@
  {
    "translation": {
 +    "auth.sessionCheck.title": "暂时无法验证会话",
@@ -2748,6 +4333,16 @@ index 52369e3..96891a1 100644
 +    "Typography": "排版",
 +    "Source code": "源码",
 +    "Frontend source code (AGPL-3.0)": "本站前端源码（AGPL-3.0）",
++    "AI Gateway": "AI 网关",
++    "Gateway": "网关",
++    "One standard API for models, routing, and usage analytics.": "一个标准 API，统一接入模型、路由与用量分析。",
++    "Unified Routing": "统一路由",
++    "API Key Management": "API 密钥管理",
++    "Create, rotate, and scope API keys with permission controls": "创建、轮换 API 密钥并限定权限范围",
++    "Built for developers, designed for scale": "为开发者打造，为规模而设计",
++    "Feature": "特性",
++    "Invitation": "邀请",
++    "Source (AGPL-3.0)": "源码 · AGPL-3.0",
      "，": "，",
      ", and": "，和",
      "，and ": "，并",
@@ -4076,10 +5671,10 @@ index 6feec0e..b18743b 100644
  const walletSearchSchema = z.object({
    show_history: z.boolean().optional(),
 diff --git a/web/src/styles/index.css b/web/src/styles/index.css
-index 9d719e2..bd6ccff 100644
+index 9d719e2..1727940 100644
 --- a/web/src/styles/index.css
 +++ b/web/src/styles/index.css
-@@ -27,7 +27,11 @@ For commercial licensing, please contact support@quantumnous.com
+@@ -27,7 +27,13 @@ For commercial licensing, please contact support@quantumnous.com
   * with no FOUT once the variable is fetched. */
  @import '@fontsource-variable/lora';
  
@@ -4088,6 +5683,8 @@ index 9d719e2..bd6ccff 100644
 +/* Skins first, then color presets, then explicit radius/scale overrides —
 +   see the cascade note at the top of theme-skins.css. */
 +@import './theme-skins.css';
++@import './skin-mono-home.css';
++@import './skin-mono-dashboard.css';
  @import './theme-presets.css';
  
  @layer base {
@@ -4108,12 +5705,757 @@ index 0000000..c87a9c4
 +  --breakpoint-md: 48rem;
 +  --breakpoint-lg: 48rem;
 +}
+diff --git a/web/src/styles/skin-mono-dashboard.css b/web/src/styles/skin-mono-dashboard.css
+new file mode 100644
+index 0000000..97c619d
+--- /dev/null
++++ b/web/src/styles/skin-mono-dashboard.css
+@@ -0,0 +1,456 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++
++/* mono skin: dashboard overview structure. Every rule must be scoped under
++ * [data-theme-skin='mono']. */
++
++/* ── Overview scope: tokens ─────────────────────────────────────────────
++ * Hairlines and tints derive from --foreground/--background so the same
++ * rules hold in light and dark mode. Status hues used by the overview
++ * (semantic tokens and the Tailwind palette entries referenced by its
++ * status helpers) collapse to grey steps: no coloured decoration. */
++[data-theme-skin='mono'] [data-skin-part='overview'] {
++  --mono-line: color-mix(in oklch, var(--foreground) 12%, transparent);
++  --mono-line-soft: color-mix(in oklch, var(--foreground) 8%, transparent);
++  --mono-grid: color-mix(in oklch, var(--foreground) 4%, transparent);
++  --mono-tint: color-mix(in oklch, var(--foreground) 3%, var(--background));
++  --mono-font: var(--font-mono, ui-monospace, monospace);
++  --mono-step-mid: color-mix(in oklch, var(--foreground) 60%, var(--background));
++  --mono-step-low: color-mix(in oklch, var(--foreground) 35%, var(--background));
++
++  --success: var(--foreground);
++  --info: var(--foreground);
++  --destructive: var(--foreground);
++  --warning: var(--mono-step-mid);
++  --color-emerald-300: var(--foreground);
++  --color-emerald-400: var(--foreground);
++  --color-emerald-500: var(--foreground);
++  --color-emerald-600: var(--foreground);
++  --color-green-400: var(--foreground);
++  --color-green-600: var(--foreground);
++  --color-amber-400: var(--mono-step-mid);
++  --color-amber-500: var(--mono-step-mid);
++  --color-amber-600: var(--mono-step-mid);
++  --color-yellow-400: var(--mono-step-mid);
++  --color-yellow-600: var(--mono-step-mid);
++  --color-red-400: var(--mono-step-low);
++  --color-red-500: var(--mono-step-low);
++  --color-red-600: var(--mono-step-low);
++  --color-blue-500: color-mix(in oklch, var(--foreground) 80%, var(--background));
++
++  gap: 1.5rem;
++}
++
++/* Flat: no elevation, no frosted glass, no round status dots. */
++[data-theme-skin='mono'] [data-skin-part='overview'] [class*='shadow-'] {
++  --tw-shadow: 0 0 #0000;
++}
++[data-theme-skin='mono'] [data-skin-part='overview'] [class*='backdrop-blur'] {
++  -webkit-backdrop-filter: none;
++  backdrop-filter: none;
++}
++[data-theme-skin='mono'] [data-skin-part='overview'] .rounded-full {
++  border-radius: 0;
++}
++
++/* IconBadge (identified by its base class): outlined square, ink colour. */
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [class*='[&>svg]:shrink-0'] {
++  border: 1px solid var(--mono-line);
++  background-color: var(--background);
++  color: var(--foreground);
++}
++
++/* Shared outlined button: ink border, mono caps, hard invert on hover. */
++[data-theme-skin='mono'] [data-skin-part='mono-button'],
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-wallet'],
++[data-theme-skin='mono']
++  [data-skin-part='request-preview-head']
++  [data-slot='button'] {
++  height: 2rem;
++  border: 1px solid var(--foreground);
++  border-radius: 0;
++  background-color: var(--background);
++  padding-inline: 0.75rem;
++  color: var(--foreground);
++  /* The page-header toggle sits outside the overview scope, so spell the
++     font stack out instead of using --mono-font. */
++  font-family: var(--font-mono, ui-monospace, monospace);
++  font-size: 0.6875rem;
++  letter-spacing: 0.14em;
++  text-transform: uppercase;
++  transition: none;
++}
++[data-theme-skin='mono'] [data-skin-part='mono-button']:hover,
++[data-theme-skin='mono'] [data-skin-part='mono-button'][aria-expanded='true'],
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-wallet']:hover,
++[data-theme-skin='mono']
++  [data-skin-part='request-preview-head']
++  [data-slot='button']:hover {
++  background-color: var(--foreground);
++  color: var(--background);
++}
++
++/* ── Setup guide ──────────────────────────────────────────────────────── */
++[data-theme-skin='mono'] [data-skin-part='overview'] [data-skin-part='setup-grid'] {
++  background-image:
++    linear-gradient(to right, var(--mono-grid) 1px, transparent 1px),
++    linear-gradient(to bottom, var(--mono-grid) 1px, transparent 1px);
++  background-size: 2.5rem 2.5rem;
++}
++
++/* Collapsed strip (default DOM): one hairline frame, no tinted wash. */
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  :has(> [data-skin-part='setup-collapsed']) {
++  border-color: var(--mono-line);
++  border-radius: 0;
++  background-color: var(--background);
++}
++[data-theme-skin='mono'] [data-skin-part='overview'] [data-skin-part='setup-collapsed'] {
++  padding: 1.25rem;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='setup-collapsed-icon'] {
++  width: 2.75rem;
++  height: 2.75rem;
++  border-color: var(--mono-line);
++  background-color: var(--background);
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='setup-progress'] {
++  border-color: var(--mono-line);
++  background-color: transparent;
++  color: var(--foreground);
++  font-family: var(--mono-font);
++  font-size: 0.625rem;
++  font-weight: 600;
++  letter-spacing: 0.14em;
++  text-transform: uppercase;
++}
++
++/* Recommended actions: hairline tiles that invert on hover. */
++[data-theme-skin='mono'] [data-skin-part='overview'] [data-skin-part='quick-action'] {
++  border: 1px solid var(--mono-line);
++  border-radius: 0;
++  background-color: var(--background);
++  color: var(--foreground);
++  transition: none;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='quick-action']:hover {
++  background-color: var(--foreground);
++  color: var(--background);
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='quick-action-icon'] {
++  border: 1px solid var(--mono-line);
++  background-color: var(--background);
++  color: var(--foreground);
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='quick-action']:hover
++  [data-skin-part='quick-action-desc'] {
++  color: color-mix(in oklch, var(--background) 70%, transparent);
++}
++
++/* Request preview: tinted plate, inverted header badge, plain code well. */
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='request-preview'] {
++  border: 0;
++  border-radius: 0;
++  background-color: var(--mono-tint);
++  padding: 1rem;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='request-preview-sweep'] {
++  display: none;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='request-preview-head'] {
++  border-color: var(--mono-line);
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='request-preview-head']
++  [class*='[&>svg]:shrink-0'] {
++  border-color: var(--foreground);
++  background-color: var(--foreground);
++  color: var(--background);
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='request-preview-head']
++  [data-slot='button'] {
++  height: 1.75rem;
++  padding-inline: 0.5rem;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  :is(
++    [data-skin-part='request-preview-code'],
++    [data-skin-part='request-preview-signal']
++  ) {
++  border-radius: 0;
++  background-color: var(--background);
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='request-preview-signal-value'] {
++  font-family: var(--mono-font);
++}
++
++/* ── Usage at a glance: an open band between two full-width rules ──────── */
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='overview-summary'] {
++  overflow: visible;
++  border-width: 1px 0;
++  border-color: var(--mono-line);
++  border-radius: 0;
++  background-color: transparent;
++}
++@media (min-width: 64rem) {
++  [data-theme-skin='mono']
++    [data-skin-part='overview']
++    [data-skin-part='summary-grid'] {
++    grid-template-columns: minmax(0, 1fr) 22rem;
++  }
++}
++[data-theme-skin='mono'] [data-skin-part='overview'] [data-skin-part='summary-main'] {
++  gap: 1.25rem;
++  padding: 1.5rem 0;
++}
++@media (min-width: 64rem) {
++  [data-theme-skin='mono']
++    [data-skin-part='overview']
++    [data-skin-part='summary-main'] {
++    padding-right: 1.5rem;
++  }
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-eyebrow'],
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-label'] {
++  color: var(--foreground);
++  font-family: var(--mono-font);
++  font-size: 0.6875rem;
++  font-weight: 600;
++  letter-spacing: 0.12em;
++  text-transform: uppercase;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-title'] {
++  margin-top: 0.5rem;
++  font-size: clamp(1.875rem, 3.2vw, 2.5rem);
++  font-weight: 300;
++  line-height: 1;
++  letter-spacing: -0.04em;
++}
++
++/* Stat strip: three open columns split by hairlines instead of tiles. */
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-main']
++  > :last-child {
++  grid-template-columns: minmax(0, 1fr);
++  gap: 0;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-main']
++  > :last-child
++  > * {
++  border-width: 0;
++  border-radius: 0;
++  border-color: var(--mono-line);
++  background-color: transparent;
++  padding: 1rem 0;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-main']
++  > :last-child
++  > :not(:last-child) {
++  border-bottom-width: 1px;
++}
++@media (min-width: 40rem) {
++  [data-theme-skin='mono']
++    [data-skin-part='overview']
++    [data-skin-part='summary-main']
++    > :last-child {
++    grid-template-columns: repeat(3, minmax(0, 1fr));
++  }
++  [data-theme-skin='mono']
++    [data-skin-part='overview']
++    [data-skin-part='summary-main']
++    > :last-child
++    > * {
++    padding: 0.25rem 1.25rem;
++  }
++  [data-theme-skin='mono']
++    [data-skin-part='overview']
++    [data-skin-part='summary-main']
++    > :last-child
++    > :first-child {
++    padding-left: 0;
++  }
++  [data-theme-skin='mono']
++    [data-skin-part='overview']
++    [data-skin-part='summary-main']
++    > :last-child
++    > :not(:last-child) {
++    border-right-width: 1px;
++    border-bottom-width: 0;
++  }
++}
++
++/* Credit column: plain ground, balance first, then wallet, then figures. */
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-credit'] {
++  container-type: inline-size;
++  justify-content: flex-start;
++  gap: 1.25rem;
++  border-color: var(--mono-line);
++  background-color: transparent;
++  background-image: none;
++  padding: 1.5rem 0;
++}
++@media (min-width: 64rem) {
++  [data-theme-skin='mono']
++    [data-skin-part='overview']
++    [data-skin-part='summary-credit'] {
++    border-top-width: 0;
++    border-left-width: 1px;
++    padding-left: 1.5rem;
++  }
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-credit-body'] {
++  display: contents;
++}
++[data-theme-skin='mono'] [data-skin-part='overview'] [data-skin-part='summary-credit-head'] {
++  order: 1;
++}
++[data-theme-skin='mono'] [data-skin-part='overview'] [data-skin-part='summary-balance'] {
++  order: 2;
++  font-size: clamp(1.75rem, 13cqi, 2.75rem);
++  font-weight: 600;
++  line-height: 1.05;
++  letter-spacing: -0.04em;
++  overflow-wrap: anywhere;
++  font-variant-numeric: tabular-nums;
++}
++[data-theme-skin='mono'] [data-skin-part='overview'] [data-skin-part='summary-wallet'] {
++  order: 3;
++  height: 2.5rem;
++  justify-content: center;
++}
++[data-theme-skin='mono'] [data-skin-part='overview'] [data-skin-part='summary-substats'] {
++  order: 4;
++  gap: 1rem;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-substats']
++  > * {
++  border-radius: 0;
++  background-color: transparent;
++  padding: 0;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='summary-substats']
++  .tabular-nums {
++  font-family: var(--mono-font);
++  font-size: 0.875rem;
++}
++[data-theme-skin='mono'] [data-skin-part='overview'] [data-skin-part='health-dot'] {
++  background-color: var(--foreground);
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='health-dot'][data-level='caution'] {
++  background-color: var(--mono-step-mid);
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='health-dot'][data-level='critical'] {
++  border: 1px solid var(--foreground);
++  background-color: transparent;
++}
++
++/* ── Content panels: open sections between hairlines, no frames ──────── */
++[data-theme-skin='mono'] [data-skin-part='overview'] [data-skin-part='panel'] {
++  border-width: 1px 0;
++  border-color: var(--mono-line);
++  border-radius: 0;
++  background-color: transparent;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='panel-header'] {
++  border-color: var(--mono-line);
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='panel-header']
++  :is(h3, .font-semibold) {
++  font-size: 1rem;
++  font-weight: 500;
++  letter-spacing: -0.01em;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='panel-header']
++  .text-muted-foreground.text-xs,
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='panel-eyebrow'] {
++  font-family: var(--mono-font);
++  font-size: 0.625rem;
++  font-weight: 600;
++  letter-spacing: 0.14em;
++  text-transform: uppercase;
++}
++[data-theme-skin='mono']
++  [data-skin-part='overview']
++  [data-skin-part='panel-metric'] {
++  border: 1px solid var(--mono-line);
++  border-radius: 0;
++  background-color: transparent;
++}
+diff --git a/web/src/styles/skin-mono-home.css b/web/src/styles/skin-mono-home.css
+new file mode 100644
+index 0000000..cd66101
+--- /dev/null
++++ b/web/src/styles/skin-mono-home.css
+@@ -0,0 +1,277 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++
++/* mono skin: landing page structure. Every rule must be scoped under
++ * [data-theme-skin='mono']. */
++
++/* ── Palette ────────────────────────────────────────────────────────────────
++ * Local tokens so the landing page does not depend on preset colours: pure
++ * black on white in light mode, the same layout inverted in dark mode. */
++[data-theme-skin='mono'] .mmh {
++  --mmh-bg: #ffffff;
++  --mmh-fg: #000000;
++  --mmh-muted: #525252;
++  --mmh-faint: #737373;
++  --mmh-faintest: #737373;
++  --mmh-subtle: #fafafa;
++  --mmh-hover: #f5f5f5;
++  --mmh-gutter: rgb(0 0 0 / 10%);
++  --mmh-display-font: var(--font-serif);
++  --mmh-mono-font: var(
++    --font-mono,
++    ui-monospace,
++    SFMono-Regular,
++    Menlo,
++    monospace
++  );
++}
++[data-theme-skin='mono']:is(.dark *) .mmh {
++  --mmh-bg: #0a0a0a;
++  --mmh-fg: #fafafa;
++  --mmh-muted: #a3a3a3;
++  --mmh-faint: #8f8f8f;
++  --mmh-faintest: #8f8f8f;
++  --mmh-subtle: #141414;
++  --mmh-hover: #1f1f1f;
++  --mmh-gutter: rgb(255 255 255 / 12%);
++}
++
++/* ── Shell ──────────────────────────────────────────────────────────────── */
++[data-theme-skin='mono'] .mmh {
++  background: var(--mmh-bg);
++  color: var(--mmh-fg);
++  font-family: var(--mmh-display-font);
++}
++/* Every hairline on the page is full-strength foreground. */
++[data-theme-skin='mono'] .mmh *,
++[data-theme-skin='mono'] .mmh *::before,
++[data-theme-skin='mono'] .mmh *::after {
++  border-color: var(--mmh-fg);
++}
++/* Scan lines and paper grain, as in the reference. */
++[data-theme-skin='mono'] .mmh::before,
++[data-theme-skin='mono'] .mmh::after {
++  content: '';
++  position: absolute;
++  inset: 0;
++  pointer-events: none;
++}
++[data-theme-skin='mono'] .mmh::before {
++  background-image: repeating-linear-gradient(
++    0deg,
++    transparent,
++    transparent 1px,
++    var(--mmh-fg) 1px,
++    var(--mmh-fg) 2px
++  );
++  background-size: 100% 4px;
++  opacity: 0.015;
++}
++[data-theme-skin='mono'] .mmh::after {
++  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
++  opacity: 0.02;
++}
++[data-theme-skin='mono'] .mmh .mmh-gutter {
++  background: var(--mmh-gutter);
++}
++
++/* ── Type ───────────────────────────────────────────────────────────────── */
++[data-theme-skin='mono'] .mmh .mmh-display {
++  font-family: var(--mmh-display-font);
++  font-weight: 500;
++  line-height: 0.92;
++  letter-spacing: -0.05em;
++  overflow-wrap: break-word;
++}
++[data-theme-skin='mono'] .mmh .mmh-label {
++  font-family: var(--mmh-mono-font);
++  font-size: 0.6875rem;
++  font-weight: 600;
++  letter-spacing: 0.12em;
++  text-transform: uppercase;
++  -webkit-font-smoothing: antialiased;
++  text-rendering: optimizeLegibility;
++}
++[data-theme-skin='mono'] .mmh .mmh-muted {
++  color: var(--mmh-muted);
++}
++[data-theme-skin='mono'] .mmh .mmh-faint {
++  color: var(--mmh-faint);
++}
++
++/* ── Surfaces ───────────────────────────────────────────────────────────── */
++[data-theme-skin='mono'] .mmh .mmh-surface {
++  background: var(--mmh-bg);
++}
++[data-theme-skin='mono'] .mmh .mmh-subtle {
++  background: var(--mmh-subtle);
++}
++/* Solid foreground fill: 1px gaps in a grid read as rules, and the hero's
++ * thin connector line. */
++[data-theme-skin='mono'] .mmh .mmh-fill {
++  background: var(--mmh-fg);
++}
++/* Inverted block: black with white text in light mode, white with black text
++ * in dark mode (metrics strip, invitation panel). */
++[data-theme-skin='mono'] .mmh .mmh-inv {
++  background: var(--mmh-fg);
++  color: var(--mmh-bg);
++}
++[data-theme-skin='mono'] .mmh .mmh-inv-muted {
++  color: color-mix(in srgb, var(--mmh-bg) 58%, var(--mmh-fg));
++}
++[data-theme-skin='mono'] .mmh .mmh-inv .mmh-metric {
++  border-color: color-mix(in srgb, var(--mmh-bg) 20%, var(--mmh-fg));
++}
++[data-theme-skin='mono'] .mmh .mmh-rule {
++  height: 0;
++  border: 0;
++  border-top: 4px solid var(--mmh-fg);
++}
++
++/* ── Hero ───────────────────────────────────────────────────────────────── */
++/* The public header is fixed, so the first band clears it explicitly. */
++[data-theme-skin='mono'] .mmh .mmh-hero {
++  padding-top: calc(var(--app-header-height, 4rem) + 3rem);
++}
++[data-theme-skin='mono'] .mmh .mmh-hero-copy {
++  container-type: inline-size;
++}
++/* Sized to the copy column so long Latin words never overflow; CJK titles
++ * are two glyphs and can take twice the scale. */
++[data-theme-skin='mono'] .mmh .mmh-hero-title {
++  font-size: clamp(3.2rem, 21cqi, 10rem);
++}
++[data-theme-skin='mono']
++  .mmh
++  .mmh-hero-title:is(:lang(zh), :lang(ja), :lang(ko)) {
++  font-size: clamp(3.2rem, 40cqi, 10rem);
++}
++/* Side by side only once both columns have room; phones and tablets stack
++ * the REQUEST panel under the copy. */
++@media (min-width: 64rem) {
++  [data-theme-skin='mono'] .mmh .mmh-hero {
++    padding-top: calc(var(--app-header-height, 4rem) + 6rem);
++  }
++  [data-theme-skin='mono'] .mmh .mmh-hero-grid {
++    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
++    gap: 4rem;
++  }
++}
++
++/* ── Buttons ────────────────────────────────────────────────────────────── */
++[data-theme-skin='mono'] .mmh .mmh-btn {
++  display: inline-flex;
++  height: 3rem;
++  align-items: center;
++  justify-content: center;
++  border: 2px solid var(--mmh-fg);
++  border-radius: 0;
++  font-family: var(--mmh-mono-font);
++  font-size: 0.75rem;
++  font-weight: 500;
++  letter-spacing: 0.2em;
++  text-transform: uppercase;
++  white-space: nowrap;
++  transition: none;
++}
++[data-theme-skin='mono'] .mmh .mmh-btn-solid {
++  background: var(--mmh-fg);
++  color: var(--mmh-bg);
++}
++[data-theme-skin='mono'] .mmh .mmh-btn-solid:hover {
++  background: var(--mmh-bg);
++  color: var(--mmh-fg);
++}
++[data-theme-skin='mono'] .mmh .mmh-btn-outline {
++  background: transparent;
++  color: var(--mmh-fg);
++}
++[data-theme-skin='mono'] .mmh .mmh-btn-outline:hover {
++  background: var(--mmh-fg);
++  color: var(--mmh-bg);
++}
++[data-theme-skin='mono'] .mmh :is(.mmh-btn, .mmh-tab):focus-visible {
++  outline: 3px solid var(--mmh-fg);
++  outline-offset: 3px;
++}
++/* Inside the inverted invitation the roles swap. */
++[data-theme-skin='mono'] .mmh .mmh-inv .mmh-btn {
++  border-color: var(--mmh-bg);
++}
++[data-theme-skin='mono'] .mmh .mmh-inv .mmh-btn-solid {
++  background: var(--mmh-bg);
++  color: var(--mmh-fg);
++}
++[data-theme-skin='mono'] .mmh .mmh-inv .mmh-btn-solid:hover,
++[data-theme-skin='mono'] .mmh .mmh-inv .mmh-btn-outline {
++  background: var(--mmh-fg);
++  color: var(--mmh-bg);
++}
++[data-theme-skin='mono'] .mmh .mmh-inv .mmh-btn-outline:hover {
++  background: var(--mmh-bg);
++  color: var(--mmh-fg);
++}
++[data-theme-skin='mono'] .mmh .mmh-inv .mmh-btn:focus-visible {
++  outline-color: var(--mmh-bg);
++}
++
++/* ── REQUEST panel ──────────────────────────────────────────────────────── */
++[data-theme-skin='mono'] .mmh .mmh-tab {
++  background: var(--mmh-bg);
++  color: var(--mmh-fg);
++  transition: none;
++}
++[data-theme-skin='mono'] .mmh .mmh-tab:hover {
++  background: var(--mmh-hover);
++}
++[data-theme-skin='mono'] .mmh .mmh-tab[data-active='true'] {
++  background: var(--mmh-fg);
++  color: var(--mmh-bg);
++}
++
++/* ── Feature index ──────────────────────────────────────────────────────── */
++[data-theme-skin='mono'] .mmh .mmh-feature {
++  background: var(--mmh-bg);
++  color: var(--mmh-fg);
++  transition:
++    background-color 100ms,
++    color 100ms;
++}
++[data-theme-skin='mono'] .mmh .mmh-feature-tag {
++  color: var(--mmh-faintest);
++}
++[data-theme-skin='mono'] .mmh .mmh-feature-desc {
++  color: var(--mmh-muted);
++}
++[data-theme-skin='mono'] .mmh .mmh-feature:hover {
++  background: var(--mmh-fg);
++  color: var(--mmh-bg);
++}
++[data-theme-skin='mono'] .mmh .mmh-feature:hover .mmh-feature-tag {
++  color: var(--mmh-faint);
++}
++[data-theme-skin='mono'] .mmh .mmh-feature:hover .mmh-feature-desc {
++  color: color-mix(in srgb, var(--mmh-bg) 62%, var(--mmh-fg));
++}
++@media (prefers-reduced-motion: reduce) {
++  [data-theme-skin='mono'] .mmh .mmh-feature {
++    transition: none;
++  }
++}
 diff --git a/web/src/styles/theme-skins.css b/web/src/styles/theme-skins.css
 new file mode 100644
-index 0000000..7cc9123
+index 0000000..885d2a5
 --- /dev/null
 +++ b/web/src/styles/theme-skins.css
-@@ -0,0 +1,364 @@
+@@ -0,0 +1,567 @@
 +/*
 +Copyright (C) 2023-2026 QuantumNous
 +
@@ -4477,4 +6819,207 @@ index 0000000..7cc9123
 +    var(--brand-gradient-via),
 +    var(--brand-gradient-to)
 +  );
++}
++
++
++/* ── Site copyright line ─────────────────────────────────────────────────────
++ * Shared by the sign-in page, public pages (non-official skins) and the app
++ * sidebar. Each skin gives it its own shape; the official skin keeps the
++ * official footer on public pages (see footer.tsx).
++ */
++
++/* Sidebar variant: always one line, the type scales with the sidebar width. */
++.site-copyright-compact {
++  container-type: inline-size;
++}
++.site-copyright-compact > [data-slot='site-copyright-line'] {
++  font-size: clamp(0.5rem, 5.6cqw, 0.6875rem);
++  line-height: 1.4;
++}
++:lang(zh) .site-copyright-compact > [data-slot='site-copyright-line'],
++:lang(ja) .site-copyright-compact > [data-slot='site-copyright-line'] {
++  font-size: clamp(0.5rem, 6.4cqw, 0.6875rem);
++}
++
++/* mono: hairline rule, uppercase mono type, no rounding */
++[data-theme-skin='mono']
++  [data-slot='site-copyright']:not([data-compact])
++  > [data-slot='site-copyright-line'] {
++  border-top: 1px solid var(--foreground);
++  padding-top: 0.75rem;
++  font-family: var(--font-mono, ui-monospace, monospace);
++  font-size: 0.6875rem;
++  letter-spacing: 0.08em;
++  text-transform: uppercase;
++}
++[data-theme-skin='mono'] [data-slot='site-copyright'][data-compact] {
++  border-top: 1px solid var(--border);
++  font-family: var(--font-mono, ui-monospace, monospace);
++}
++
++/* aurora: frosted pill */
++[data-theme-skin='aurora']
++  [data-slot='site-copyright']:not([data-compact])
++  > [data-slot='site-copyright-line'] {
++  border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
++  border-radius: 9999px;
++  background: color-mix(in oklab, var(--background) 55%, transparent);
++  padding: 0.375rem 1rem;
++  backdrop-filter: blur(12px);
++  -webkit-backdrop-filter: blur(12px);
++}
++
++/* paper: double rule, serif italic */
++[data-theme-skin='paper']
++  [data-slot='site-copyright']:not([data-compact])
++  > [data-slot='site-copyright-line'] {
++  border-top: 3px double var(--border);
++  padding-top: 0.625rem;
++  font-style: italic;
++  letter-spacing: 0.02em;
++}
++[data-theme-skin='paper'] [data-slot='site-copyright'][data-compact] {
++  border-top: 1px solid var(--border);
++  font-style: italic;
++}
++
++/* Wider faces need a slightly smaller step to stay on one line. */
++[data-theme-skin='mono']
++  .site-copyright-compact
++  > [data-slot='site-copyright-line'] {
++  font-size: clamp(0.5rem, 5.4cqw, 0.6875rem);
++}
++[data-theme-skin='paper']
++  .site-copyright-compact
++  > [data-slot='site-copyright-line'] {
++  font-size: clamp(0.5rem, 5.9cqw, 0.6875rem);
++}
++
++/* ── mono: public pages are strictly black and white ─────────────────────────
++ * The landing page hard-codes brand colours, pills, glows and shadows that
++ * tokens cannot reach, so they are neutralised here. `filter` goes on the
++ * sections (never on the canvas) so the fixed header is not re-anchored.
++ */
++[data-theme-skin='mono'] [data-skin-canvas='public'] section {
++  filter: grayscale(1);
++}
++[data-theme-skin='mono'] [data-skin-canvas='public'] section,
++[data-theme-skin='mono'] [data-skin-canvas='public'] section * {
++  border-radius: 0 !important;
++  box-shadow: none !important;
++}
++/* Colour washes behind the hero and the closing call to action. */
++[data-theme-skin='mono']
++  [data-skin-canvas='public']
++  section
++  > [aria-hidden][style*='radial-gradient'] {
++  display: none;
++}
++/* Gradient headline text reads as half-rendered in grey: make it solid. */
++[data-theme-skin='mono'] [data-skin-canvas='public'] [class*='bg-clip-text'] {
++  background-image: none;
++  -webkit-text-fill-color: currentColor;
++  color: var(--foreground);
++}
++/* Chips and badges get a full-strength hairline instead of a tinted pill. */
++[data-theme-skin='mono']
++  [data-skin-canvas='public']
++  section
++  [class*='rounded-full'][class*='border'] {
++  border-color: var(--foreground);
++  background-color: transparent;
++}
++
++/* ── mono: app shell ─────────────────────────────────────────────────────────
++ * Structure comes from rules, not boxes: a ruled header, a ruled sidebar, a
++ * solid selected item. Dark is a real inversion (near-black ground, white
++ * rules, white-on-black selection reversed), not the official grey palette.
++ */
++:where(html:not(.dark)) [data-theme-skin='mono'] {
++  --sidebar-accent: oklch(0.145 0 0);
++  --sidebar-accent-foreground: oklch(1 0 0);
++}
++.dark [data-theme-skin='mono'] {
++  --background: oklch(0.1 0 0);
++  --card: oklch(0.1 0 0);
++  --popover: oklch(0.13 0 0);
++  --sidebar: oklch(0.1 0 0);
++  --muted: oklch(0.19 0 0);
++  --secondary: oklch(0.22 0 0);
++  --accent: oklch(0.24 0 0);
++  --border: oklch(1 0 0 / 30%);
++  --input: oklch(1 0 0 / 34%);
++  --sidebar-border: oklch(1 0 0 / 30%);
++  --sidebar-accent: oklch(0.985 0 0);
++  --sidebar-accent-foreground: oklch(0.1 0 0);
++}
++
++/* Ruled header and sidebar; the content panel sits flush instead of floating. */
++[data-theme-skin='mono'] .skin-app-canvas > header {
++  border-bottom: 1px solid var(--border);
++}
++[data-theme-skin='mono'] .skin-app-canvas [data-slot='sidebar-inner'] {
++  border-inline-end: 1px solid var(--border);
++}
++@media (min-width: 48rem) {
++  [data-theme-skin='mono'] .skin-app-canvas [data-slot='sidebar-inset'] {
++    margin: 0;
++    border-radius: 0;
++    height: calc(100svh - var(--app-header-height, 0px));
++  }
++}
++
++/* No elevation anywhere in the app shell. Only the shadow layer is cleared,
++   so focus rings (composed into the same box-shadow) keep working. */
++[data-theme-skin='mono'] .skin-app-canvas [class*='shadow'] {
++  --tw-shadow: 0 0 #0000;
++  --tw-shadow-colored: 0 0 #0000;
++}
++
++/* Square everything that is not a control whose shape carries meaning. */
++[data-theme-skin='mono']
++  .skin-app-canvas
++  [class*='rounded-full']:not(
++    [data-slot='switch'],
++    [data-slot='switch'] *,
++    [data-slot='radio-group-item'],
++    [data-slot='radio-group-item'] *,
++    [role='radio'],
++    [role='slider'],
++    [class*='animate-']
++  ) {
++  border-radius: 0;
++}
++
++/* The avatar follows the palette instead of a per-user colour. */
++[data-theme-skin='mono'] [data-slot='avatar'],
++[data-theme-skin='mono'] [data-slot='avatar-fallback'] {
++  border-radius: 0;
++}
++[data-theme-skin='mono'] [data-slot='avatar-fallback'] {
++  background: var(--foreground) !important;
++  color: var(--background) !important;
++}
++
++/* Figures in a fixed-width face. */
++[data-theme-skin='mono'] .skin-app-canvas .tabular-nums {
++  font-family: var(--font-mono, ui-monospace, 'SFMono-Regular', monospace);
++}
++
++/* Icon chips are decoration: one neutral chip instead of a hue per card.
++ * Warning and destructive chips keep their colour because it carries state. */
++[data-theme-skin='mono']
++  [data-slot='icon-badge']:not([data-tone='warning'], [data-tone='destructive']) {
++  background: var(--muted);
++  color: var(--foreground);
++  border-radius: 0;
++}
++[data-theme-skin='mono']
++  [data-slot='icon-badge']:is([data-tone='warning'], [data-tone='destructive']) {
++  border-radius: 0;
++}
++
++/* Secondary captions must stay readable on the pure ground. */
++[data-theme-skin='mono'] .skin-app-canvas [class*='text-muted-foreground/60'] {
++  color: var(--muted-foreground);
 +}

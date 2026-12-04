@@ -11,8 +11,8 @@
 | --- | --- |
 | 上游仓库 | https://github.com/QuantumNous/new-api |
 | 上游标签 | `v1.0.0-rc.52`（提交 `04dfcbb7128982d78b63a2ecb15f6d20c7305f44`） |
-| 补丁 | `patches/frontend-v1.0.0-rc.52.patch`（92 个文件，+2041 / −783） |
-| 补丁 SHA-256 | `66eeb28e20c71900e8cd99fa665c1acddf5719aca7bb4d601ac6a6e79c48b3ac` |
+| 补丁 | `patches/frontend-v1.0.0-rc.52.patch`（109 个文件，+4302 / −583） |
+| 补丁 SHA-256 | `22afddd3cf8fd4e77102551a43d6e18541c188313966ed8031da6d0f6c740d0b` |
 | 构建镜像 | 官方 Dockerfile 锁定的 `oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d` |
 | 后端 | 官方镜像，未修改、未重新构建 |
 
